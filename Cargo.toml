@@ -2,16 +2,15 @@
 name = "fluent-egui"
 version = "0.1.0"
 edition = "2024"
-description = "WinUI 3 inspired themes, widgets, layouts, and native backdrops for egui/eframe"
-license = "MIT"
+description = "Fluent 2 design system implementation for the egui immediate-mode GUI library. "
+license = "MIT OR Apache-2.0"
 readme = "README.md"
-# Fill these publishing fields with the project's real values before release:
-# authors = []
-# repository = ""
-# homepage = ""
-# documentation = ""
-# keywords = []
-# categories = []
+authors = ["Lei tianshuo <leitianshuo1337@gmail.com>", "Qiu Qi <rzsgsfm@gmail.com>"]
+repository = "https://github.com/laststudio/fluent-egui"
+homepage = "https://fluent-egui.lastudio.cc"
+# documentation = "https://docs.rs/fluent-egui"
+keywords = ["egui", "fluent2", "gui", "theme", "widgets"]
+categories = ["gui", "rendering"]
 include = [
     "/src/**",
     "!/src/assets/FluentSystemIcons-Regular.ttf",
