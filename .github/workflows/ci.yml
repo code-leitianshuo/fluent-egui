@@ -1,0 +1,195 @@
+name: CI and cross-platform demos
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  quality:
+    name: Format, lint, test, docs, and package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Lint every feature and target
+        run: cargo clippy --all-features --all-targets -- -D warnings
+      - name: Run library, integration, and Gallery coverage tests
+        run: cargo test --all-features --all-targets
+      - name: Compile all public API examples
+        run: cargo test --doc --all-features -- --test-threads=4
+      - name: Build API documentation
+        run: cargo doc --all-features --no-deps
+      - name: Verify crates.io package
+        run: cargo package
+
+  platform-checks:
+    name: Check ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows 7 feature profile
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            command: cargo check --target x86_64-pc-windows-msvc --no-default-features --features glow,win7 --lib --test platform_api
+          - name: Linux X11 and Wayland
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            command: cargo check --target x86_64-unknown-linux-gnu --no-default-features --features glow,x11,wayland,accesskit --lib --test platform_api --example demo
+          - name: WebAssembly WebGL 2
+            os: ubuntu-latest
+            target: wasm32-unknown-unknown
+            command: cargo check --target wasm32-unknown-unknown --no-default-features --features web --lib --test platform_api --example web --example demo
+          - name: Android 7 NativeActivity
+            os: ubuntu-latest
+            target: aarch64-linux-android
+            command: cargo check --target aarch64-linux-android --no-default-features --features android-native-activity --lib --test platform_api --example android
+          - name: iOS 12 WGPU and Metal
+            os: macos-latest
+            target: aarch64-apple-ios
+            command: cargo check --target aarch64-apple-ios --no-default-features --features ios --lib --test platform_api --example demo
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install Linux window-system headers
+        if: runner.os == 'Linux' && matrix.target == 'x86_64-unknown-linux-gnu'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev
+          libwayland-dev libxkbcommon-dev
+      - name: Compile platform surface
+        run: ${{ matrix.command }}
+
+  desktop-demos:
+    name: Build ${{ matrix.name }} Demo
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            artifact: fluent-egui-demo-windows-x64
+            path: target/release/examples/demo.exe
+          - name: Linux
+            os: ubuntu-latest
+            artifact: fluent-egui-demo-linux-x64
+            path: target/release/examples/demo
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux window-system headers
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev
+          libwayland-dev libxkbcommon-dev
+      - name: Build release Gallery
+        run: cargo build --release --example demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+
+  windows-7-demo:
+    name: Build Windows 7 feature-profile Demo
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release Gallery without modern platform adapters
+        run: >-
+          cargo build --release --example demo --target x86_64-pc-windows-msvc
+          --no-default-features --features glow,win7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fluent-egui-demo-windows7-profile-x64
+          path: target/x86_64-pc-windows-msvc/release/examples/demo.exe
+          if-no-files-found: error
+
+  web-demo:
+    name: Build WebAssembly Demo
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build full Gallery and minimal Web example
+        run: >-
+          cargo build --release --target wasm32-unknown-unknown
+          --no-default-features --features web --example demo --example web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fluent-egui-demo-web-wasm
+          path: |
+            target/wasm32-unknown-unknown/release/examples/demo.wasm
+            target/wasm32-unknown-unknown/release/examples/web.wasm
+          if-no-files-found: error
+
+  android-demo:
+    name: Build Android 7 NativeActivity Demo
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+      - name: Configure Android 7 linker
+        run: |
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "CXX_aarch64_linux_android=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Build Android example target
+        run: >-
+          cargo build --release --target aarch64-linux-android
+          --no-default-features --features android-native-activity --example android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fluent-egui-demo-android7-arm64-native-library
+          path: target/aarch64-linux-android/release/examples/libandroid.so
+          if-no-files-found: error
+
+  ios-demo:
+    name: Build iOS 12 Demo target
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - name: Build unsigned iOS Gallery target
+        run: >-
+          cargo build --release --target aarch64-apple-ios
+          --no-default-features --features ios --example demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fluent-egui-demo-ios12-arm64-unsigned
+          path: target/aarch64-apple-ios/release/examples/demo
+          if-no-files-found: error
