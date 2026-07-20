@@ -5,7 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+**Read this in other languages:** [English](CHANGELOG.md) | [中文](CHANGELOG_zh.md)
+
+## [released]
 
 ## [0.1.0] - 2026-07-20
 
@@ -28,3 +30,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Manual GitHub Actions release builds with downloadable desktop, WebAssembly,
   Android NativeActivity library and unsigned iOS artifacts.
 - Target-gated compile tests for the native, Web and Android startup APIs.
+- Stable GitHub Release publishing for every manually built Demo artifact.
+- An installable, debug-signed Android 7+ NativeActivity APK and a browser-ready
+  WebAssembly ZIP in the manual release workflow.

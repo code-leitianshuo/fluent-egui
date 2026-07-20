@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fluent-egui Gallery</title>
+    <style>
+      html,
+      body,
+      canvas {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+      }
+
+      body {
+        overflow: hidden;
+        background: #f3f3f3;
+      }
+
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="fluent-egui"></canvas>
+    <script type="module">
+      import init, { start_gallery } from "./fluent_egui_demo.js";
+
+      async function main() {
+        await init();
+        await start_gallery(document.getElementById("fluent-egui"));
+      }
+
+      main().catch(console.error);
+    </script>
+  </body>
+</html>

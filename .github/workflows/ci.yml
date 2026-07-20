@@ -4,6 +4,17 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to create or update
+        required: true
+        default: v0.1.0
+        type: string
+      release_name:
+        description: Public release title
+        required: true
+        default: fluent-egui v0.1.0
+        type: string
 
 permissions:
   contents: read
@@ -84,11 +95,9 @@ jobs:
           - name: Windows
             os: windows-latest
             artifact: fluent-egui-demo-windows-x64
-            path: target/release/examples/demo.exe
           - name: Linux
             os: ubuntu-latest
             artifact: fluent-egui-demo-linux-x64
-            path: target/release/examples/demo
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -101,10 +110,23 @@ jobs:
           libwayland-dev libxkbcommon-dev
       - name: Build release Gallery
         run: cargo build --release --example demo
+      - name: Stage Windows release assets
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          Copy-Item target/release/examples/demo.exe release-assets/fluent-egui-demo-windows-x64.exe
+      - name: Stage Linux release assets
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p release-assets
+          cp target/release/examples/demo release-assets/fluent-egui-demo-linux-x64
+          chmod +x release-assets/fluent-egui-demo-linux-x64
+          tar -C release-assets -czf release-assets/fluent-egui-demo-linux-x64.tar.gz fluent-egui-demo-linux-x64
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ matrix.path }}
+          path: release-assets/*
           if-no-files-found: error
 
   windows-7-demo:
@@ -118,10 +140,15 @@ jobs:
         run: >-
           cargo build --release --example demo --target x86_64-pc-windows-msvc
           --no-default-features --features glow,win7
+      - name: Stage Windows 7 release asset
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/examples/demo.exe release-assets/fluent-egui-demo-windows7-profile-x64.exe
       - uses: actions/upload-artifact@v4
         with:
           name: fluent-egui-demo-windows7-profile-x64
-          path: target/x86_64-pc-windows-msvc/release/examples/demo.exe
+          path: release-assets/*
           if-no-files-found: error
 
   web-demo:
@@ -133,16 +160,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
-      - name: Build full Gallery and minimal Web example
+      - name: Install wasm-bindgen CLI
+        run: cargo install wasm-bindgen-cli --version 0.2.126 --locked
+      - name: Build full Gallery
         run: >-
           cargo build --release --target wasm32-unknown-unknown
-          --no-default-features --features web --example demo --example web
+          --no-default-features --features web --example demo
+      - name: Create browser-ready Web bundle
+        run: |
+          mkdir -p web-dist release-assets
+          wasm-bindgen target/wasm32-unknown-unknown/release/examples/demo.wasm --out-dir web-dist --out-name fluent_egui_demo --target web
+          cp examples/web-app/index.html web-dist/index.html
+          cp target/wasm32-unknown-unknown/release/examples/demo.wasm release-assets/fluent-egui-demo-web-raw.wasm
+          cd web-dist
+          zip -r ../release-assets/fluent-egui-demo-web.zip .
       - uses: actions/upload-artifact@v4
         with:
           name: fluent-egui-demo-web-wasm
-          path: |
-            target/wasm32-unknown-unknown/release/examples/demo.wasm
-            target/wasm32-unknown-unknown/release/examples/web.wasm
+          path: release-assets/*
           if-no-files-found: error
 
   android-demo:
@@ -155,22 +190,38 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
       - name: Install Android NDK
-        run: sdkmanager "ndk;27.2.12479018"
+        run: >-
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          "ndk;27.2.12479018"
       - name: Configure Android 7 linker
         run: |
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
           echo "CC_aarch64_linux_android=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
           echo "CXX_aarch64_linux_android=$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
-      - name: Build Android example target
+      - name: Build optimized Android native library
         run: >-
           cargo build --release --target aarch64-linux-android
           --no-default-features --features android-native-activity --example android
+      - name: Build debuggable Android native library
+        run: >-
+          cargo build --target aarch64-linux-android
+          --no-default-features --features android-native-activity --example android
+      - name: Package installable Android 7+ APK
+        run: |
+          mkdir -p examples/android-app/app/src/main/jniLibs/arm64-v8a release-assets
+          cp target/aarch64-linux-android/debug/examples/libandroid.so examples/android-app/app/src/main/jniLibs/arm64-v8a/libandroid.so
+          gradle -p examples/android-app :app:assembleDebug
+          cp examples/android-app/app/build/outputs/apk/debug/app-debug.apk release-assets/fluent-egui-demo-android7-arm64.apk
+          cp target/aarch64-linux-android/release/examples/libandroid.so release-assets/fluent-egui-demo-android7-arm64-release.so
       - uses: actions/upload-artifact@v4
         with:
-          name: fluent-egui-demo-android7-arm64-native-library
-          path: target/aarch64-linux-android/release/examples/libandroid.so
+          name: fluent-egui-demo-android7-arm64
+          path: release-assets/*
           if-no-files-found: error
 
   ios-demo:
@@ -188,8 +239,46 @@ jobs:
         run: >-
           cargo build --release --target aarch64-apple-ios
           --no-default-features --features ios --example demo
+      - name: Stage unsigned iOS target
+        run: |
+          mkdir -p release-assets
+          cp target/aarch64-apple-ios/release/examples/demo release-assets/fluent-egui-demo-ios12-arm64-unsigned
+          tar -C release-assets -czf release-assets/fluent-egui-demo-ios12-arm64-unsigned.tar.gz fluent-egui-demo-ios12-arm64-unsigned
       - uses: actions/upload-artifact@v4
         with:
           name: fluent-egui-demo-ios12-arm64-unsigned
-          path: target/aarch64-apple-ios/release/examples/demo
+          path: release-assets/*
           if-no-files-found: error
+
+  publish-release:
+    name: Publish stable GitHub Release
+    if: github.event_name == 'workflow_dispatch'
+    needs:
+      - quality
+      - platform-checks
+      - desktop-demos
+      - windows-7-demo
+      - web-demo
+      - android-demo
+      - ios-demo
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: List release assets
+        run: find release-assets -maxdepth 1 -type f -printf '%f\n' | sort
+      - name: Create or update stable release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.release_name }}
+          draft: false
+          prerelease: false
+          make_latest: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: release-assets/*

@@ -1,6 +1,8 @@
-# Contributing to [Project Name]
+# Contributing to fluent-egui
 
-Thank you for your interest in [Project Name]! We welcome all kinds of contributions, including bug reports, code, documentation, and more.
+Thank you for your interest in fluent-egui! We welcome all kinds of contributions, including bug reports, code, documentation, and more.
+
+**Read this in other languages:** [English](CONTRIBUTING.md) | [中文](CONTRIBUTING_zh.md)
 
 ## Code of Conduct
 
@@ -9,7 +11,7 @@ This project adheres to the [Contributor Covenant Code of Conduct](https://www.c
 ## How to Contribute
 
 ### Reporting Bugs
-- Search the [Issues](link) to check if the problem has already been reported.
+- Search the [Issues](https://github.com/laststudio/fluent-egui/issues) to check if the problem has already been reported.
 - Use the issue template (if available) and provide details: OS, version, steps to reproduce, etc.
 
 ### Submitting Code
@@ -35,6 +37,6 @@ If you are contributing on behalf of your employer, please ensure you have obtai
 
 ## Getting Help
 
-If you have any questions, please contact us via [email / discussion forum / Slack].
+If you have any questions, please contact us via [email](mailto:admin@lastudio.cc>) or [discussion forum](https://github.com/laststudio/fluent-egui/discussions).
 
 Thank you for contributing! 🎉
