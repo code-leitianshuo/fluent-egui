@@ -20,7 +20,15 @@ include = [
     "/README.md",
     "/PROJECT_GUIDE.md",
     "/CHANGELOG.md",
-    "/LICENSE",
+    "/README_zh.md",
+    "/PROJECT_GUIDE_zh.md",
+    "/CHANGELOG_zh.md",
+    "/LICENSE-MIT",
+    "/LICENSE-APACHE",
+    "/NOTICE",
+    "/AUTHORS",
+    "/CONTRIBUTING.md",
+    "/CONTRIBUTING_zh.md",
 ]
 
 [[example]]
