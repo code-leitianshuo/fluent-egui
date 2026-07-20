@@ -11,12 +11,15 @@ homepage = "https://fluent-egui.lastudio.cc"
 # documentation = "https://docs.rs/fluent-egui"
 keywords = ["egui", "fluent2", "gui", "theme", "widgets"]
 categories = ["gui", "rendering"]
+build = "build.rs"
 include = [
     "/src/**",
     "!/src/assets/FluentSystemIcons-Regular.ttf",
     "/examples/**",
     "/tests/**",
+    "/docs/**",
     "/Cargo.toml",
+    "/build.rs",
     "/README.md",
     "/PROJECT_GUIDE.md",
     "/CHANGELOG.md",

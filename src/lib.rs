@@ -1,5 +1,5 @@
-#![doc = include_str!("../README.md")]
+#![doc = include_str!(concat!(env!("OUT_DIR"), "/README.md"))]
 #![deny(missing_docs)]
 
-/// WinUI 3 and Fluent 2 inspired themes, controls, layouts, and native shell helpers.
+pub mod documentation;
 pub mod winui;
