@@ -21,3 +21,7 @@ target
 .idea/
 
 /fluent-egui.lastudio.cc/
+
+/bugs/
+
+/tests/

@@ -66,6 +66,15 @@ pub enum FluentIcon {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     Add,
+    /// The `ChevronLeft` option.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    ChevronLeft,
     /// The `ChevronRight` option.
     ///
     /// # Examples
@@ -489,6 +498,8 @@ pub enum FluentIcon {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     Person,
+    /// The `Warning` option for alerts and warnings.
+    Warning,
 }
 
 impl FluentIcon {
@@ -508,6 +519,7 @@ impl FluentIcon {
             Self::Settings => "Settings",
             Self::Search => "Search",
             Self::Add => "Add",
+            Self::ChevronLeft => "Previous",
             Self::ChevronRight => "Next",
             Self::ChevronDown => "Open",
             Self::ChevronUp => "Up",
@@ -555,6 +567,7 @@ impl FluentIcon {
             Self::Favorite => "Favorite",
             Self::Sort => "Sort",
             Self::Person => "Person",
+            Self::Warning => "Warning",
         }
     }
 
@@ -576,6 +589,7 @@ impl FluentIcon {
                 Self::Settings => '\u{E713}',
                 Self::Search => '\u{E721}',
                 Self::Add => '\u{E710}',
+                Self::ChevronLeft => '\u{E76B}',
                 Self::ChevronRight => '\u{E76C}',
                 Self::ChevronDown => '\u{E70D}',
                 Self::ChevronUp => '\u{E70E}',
@@ -623,6 +637,7 @@ impl FluentIcon {
                 Self::Favorite => '\u{E734}',
                 Self::Sort => '\u{E8CB}',
                 Self::Person => '\u{E77B}',
+                Self::Warning => '\u{E7BA}',
             }
         }
         #[cfg(not(windows))]
@@ -634,6 +649,7 @@ impl FluentIcon {
                 Self::Settings => '\u{F6A9}',
                 Self::Search => '\u{F68F}',
                 Self::Add => '\u{F109}',
+                Self::ChevronLeft => '\u{F2AE}',
                 Self::ChevronRight => '\u{F2B0}',
                 Self::ChevronDown => '\u{F2A3}',
                 Self::ChevronUp => '\u{F2B6}',
@@ -680,6 +696,7 @@ impl FluentIcon {
                 Self::Favorite => '\u{F70F}',
                 Self::Sort => '\u{F18A}',
                 Self::Person => '\u{F5BD}',
+                Self::Warning => '\u{F86A}',
             }
         }
     }
@@ -694,5 +711,23 @@ impl FluentIcon {
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
 pub fn icon_font_id(size: f32) -> FontId {
-    FontId::new(size, FontFamily::Name(ICON_FONT_FAMILY.into()))
+    let safe_size = if size.is_finite() && size > 0.0 {
+        size
+    } else {
+        1.0
+    };
+    FontId::new(safe_size, FontFamily::Name(ICON_FONT_FAMILY.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chevron_left_is_defined_and_symmetric() {
+        assert_eq!(FluentIcon::ChevronLeft.name(), "Previous");
+        assert_eq!(FluentIcon::ChevronRight.name(), "Next");
+        assert!(FluentIcon::ChevronLeft.glyph() >= '\u{E000}');
+        assert!(FluentIcon::ChevronRight.glyph() >= '\u{E000}');
+    }
 }

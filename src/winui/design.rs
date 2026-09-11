@@ -124,7 +124,9 @@ impl CornerRadiusTable {
                     [90.0, 24.0],
                     egui::Label::new(RichText::new(label).strong()),
                 );
-                ui.add_sized([420.0, 24.0], egui::Label::new(usage));
+                let avail_w = ui.available_width();
+                let usage_w = (avail_w - 180.0).clamp(100.0, 420.0);
+                ui.add_sized([usage_w, 24.0], egui::Label::new(usage).truncate());
                 ui.label(RichText::new(resource).monospace());
                 if ui.add(IconButton::new(FluentIcon::Copy)).clicked() {
                     ui.ctx().copy_text(resource.to_owned());
@@ -289,5 +291,23 @@ impl TypographyRamp {
                 });
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn corner_radius_guidance_adaptive() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.allocate_ui(egui::vec2(400.0, 300.0), |ui| {
+                    CornerRadiusTable::new(crate::winui::FluentTheme::Dark).show(ui);
+                });
+            });
+        });
     }
 }

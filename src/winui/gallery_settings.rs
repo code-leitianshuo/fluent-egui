@@ -88,18 +88,16 @@ impl<'a> GallerySettings<'a> {
                 "App theme",
                 "Select which app theme to display",
                 |ui| {
-                    let mut selected = usize::from(self.theme.is_dark());
+                    let labels = ["Light", "Dark"];
+                    let selected = usize::from(self.theme.is_dark());
                     fluent_combo_box(
                         "gallery_settings_theme",
-                        ["Light", "Dark", "Use system setting"][selected],
+                        labels.get(selected).copied().unwrap_or("Light"),
                     )
-                    .width(190.0)
+                    .width(140.0)
                     .show_ui(ui, |ui| {
-                        for (index, label) in
-                            ["Light", "Dark", "Use system setting"].iter().enumerate()
-                        {
+                        for (index, label) in labels.iter().enumerate() {
                             if combo_option(ui, *label, selected == index).clicked() {
-                                selected = index;
                                 *self.theme = if index == 1 {
                                     FluentTheme::Dark
                                 } else {
@@ -120,7 +118,7 @@ impl<'a> GallerySettings<'a> {
                     let labels = ["Left", "Top"];
                     fluent_combo_box(
                         "gallery_settings_navigation",
-                        labels[(*self.navigation_style).min(1)],
+                        labels.get((*self.navigation_style).min(1)).copied().unwrap_or("Left"),
                     )
                     .width(120.0)
                     .show_ui(ui, |ui| {
@@ -258,3 +256,40 @@ pub struct GallerySettingsResponse {
     /// ```
     pub remove_favorites: bool,
 }
+
+impl GallerySettingsResponse {
+    /// Returns `true` if any setting was modified (theme changed, recents cleared, or favorites removed).
+    pub fn changed(&self) -> bool {
+        self.theme_changed || self.clear_recents || self.remove_favorites
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gallery_settings_response_tracks_changed() {
+        let resp_empty = GallerySettingsResponse::default();
+        assert!(!resp_empty.changed());
+
+        let resp_theme = GallerySettingsResponse {
+            theme_changed: true,
+            ..Default::default()
+        };
+        assert!(resp_theme.changed());
+
+        let resp_clear = GallerySettingsResponse {
+            clear_recents: true,
+            ..Default::default()
+        };
+        assert!(resp_clear.changed());
+
+        let resp_fav = GallerySettingsResponse {
+            remove_favorites: true,
+            ..Default::default()
+        };
+        assert!(resp_fav.changed());
+    }
+}
+

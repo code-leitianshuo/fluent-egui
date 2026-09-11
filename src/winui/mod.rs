@@ -40,7 +40,7 @@ pub use commands::{
     CommandListResponse, FluentPopup, MenuBar, MenuDefinition, MenuFlyout, MenuFlyoutResponse,
     MenuItem, NavigationView, NavigationViewItem, SplitView, SplitViewDisplayMode,
     SplitViewPanePlacement, SplitViewResponse, StandardUICommand, StandardUICommandKind, TitleBar,
-    ToggleSplitButton, XamlUICommand,
+    TitleBarResponse, ToggleSplitButton, XamlUICommand,
 };
 pub use date_time::{
     CalendarDatePicker, CalendarView, DatePicker, FluentDate, FluentTime, TimePicker,
@@ -71,7 +71,7 @@ pub use icons::{FluentIcon, icon_font_id};
 pub use layout::{
     AcrylicBrush, Canvas, FluentBorder, FluentImage, GridPanel, IconElement, LineElement,
     Orientation, RadialGradientBrush, RelativePanel, RelativePanelUi, ShapeElement, ShapeKind,
-    StackPanel, VariableSizedWrapGrid, Viewbox, compact_sizing,
+    StackPanel, Stretch, StretchDirection, VariableSizedWrapGrid, Viewbox, compact_sizing,
 };
 pub use motion::{
     AnimatedIcon, AnimatedVisualPlayer, CompositionInteropStatus, ConnectedAnimation,
@@ -79,11 +79,13 @@ pub use motion::{
     XamlCompInterop, transition_color,
 };
 pub use platform::{
-    AppNotification, AppWindow, AppWindowTitleBar, BadgeNotificationManager, CaptureElement,
-    ClipboardControl, ColorPicker, ContentIsland, ImagePlaceholder, JumpList, MapControl,
-    MediaPlayerElement, MultipleWindows, PlatformCapability, PlatformStatus, PlaybackStatus,
-    SoundControl, StoragePickerKind, StoragePickerLocation, StoragePickerRequest,
-    StoragePickerViewMode, StoragePickers, WebView2, detect_platform_capability,
+    AppNotification, AppNotificationResponse, AppWindow, AppWindowResponse, AppWindowTitleBar,
+    BadgeNotificationManager, CaptureElement, CaptureElementResponse, ClipboardControl,
+    ClipboardControlResponse, ColorPicker, ContentIsland, ImagePlaceholder, JumpList, MapControl,
+    MapControlResponse, MapStyle, MediaPlayerElement, MultipleWindows, PlatformCapability,
+    PlatformStatus, PlaybackStatus, SoundControl, StoragePickerKind, StoragePickerLocation,
+    StoragePickerRequest, StoragePickerViewMode, StoragePickers, StoragePickersResponse, WebView2,
+    detect_platform_capability, get_platform_clipboard, set_platform_clipboard,
 };
 #[cfg(all(
     any(feature = "glow", feature = "wgpu"),
@@ -111,13 +113,14 @@ pub use theme::{
 pub use web::{start_web, web_options};
 pub use widgets::{
     AccentButton, ButtonKind, ContentDialog, ContentDialogAction, ContentDialogResponse,
-    FluentButton, FluentContentButton, FluentProgressBar, FluentSlider, FluentTextEdit,
-    FlyoutButton, FlyoutOption, IconButton, InfoBar, InfoBarKind, NavigationGroup,
-    NavigationGroupResponse, ProgressRing, SegmentedControl, SettingsChoiceResponse,
-    SettingsChoiceRow, SettingsExpander, SettingsExpanderResponse, SettingsNavigationRow, Toast,
-    ToggleSwitch, TriStateCheckBox, animated_page, card_columns, combo_option, fluent_combo_box,
-    fluent_text_edit, navigation_branch_item, navigation_child_item, navigation_item, section_card,
-    setting_row, settings_footer, settings_group,
+    FluentButton, FluentCheckBox, FluentContentButton, FluentProgressBar, FluentRadioButton,
+    FluentSlider, FluentTextEdit, FlyoutButton, FlyoutOption, IconButton, InfoBar, InfoBarKind,
+    InfoBarResponse, NavigationGroup, NavigationGroupResponse, ProgressRing, SegmentedControl,
+    SettingsChoiceResponse, SettingsChoiceRow, SettingsExpander, SettingsExpanderResponse,
+    SettingsNavigationRow, Toast, ToggleSwitch, TriStateCheckBox, animated_page, card_columns,
+    combo_option, fluent_combo_box, fluent_text_edit, navigation_branch_item,
+    navigation_child_item, navigation_item, section_card, setting_row, settings_footer,
+    settings_group,
 };
 
 /// Imports the high-level composition API and the most commonly customized builders.
@@ -134,3 +137,21 @@ pub mod prelude {
         WinUiExt,
     };
 }
+
+pub(crate) fn bubble_changed_if_any<R: 'static>(response: &mut eframe::egui::Response, inner: &R) {
+    let any = inner as &dyn std::any::Any;
+    if let Some(r) = any.downcast_ref::<eframe::egui::Response>() {
+        if r.changed() {
+            response.mark_changed();
+        }
+    } else if let Some(r) = any.downcast_ref::<Option<eframe::egui::Response>>() {
+        if r.as_ref().is_some_and(|r| r.changed()) {
+            response.mark_changed();
+        }
+    } else if let Some((r1, r2)) = any.downcast_ref::<(eframe::egui::Response, eframe::egui::Response)>()
+        && (r1.changed() || r2.changed())
+    {
+        response.mark_changed();
+    }
+}
+

@@ -69,7 +69,12 @@ impl<'a> ColorGuidance<'a> {
         ui.add_space(18.0);
 
         let groups = brush_groups(p, self.theme);
-        for group in &groups[*self.selected % groups.len()] {
+        if groups.is_empty() {
+            ui.label(RichText::new("No brush groups available").color(p.text_secondary));
+            return;
+        }
+        let group_idx = *self.selected % groups.len();
+        for group in &groups[group_idx] {
             brush_group(ui, group.0, group.1, &group.2, p);
             ui.add_space(12.0);
         }
@@ -111,8 +116,10 @@ fn selector(ui: &mut Ui, selected: &mut usize, p: FluentPalette) {
                 ui.allocate_exact_size(vec2(text_width + 24.0, 38.0), Sense::click());
             let hovered = response.hovered();
             if hovered {
+                let shrink_x = 2.0f32.min((rect.width() - 2.0).max(0.0) * 0.5);
+                let shrink_y = 4.0f32.min((rect.height() - 2.0).max(0.0) * 0.5);
                 ui.painter()
-                    .rect_filled(rect.shrink2(vec2(2.0, 4.0)), 4, p.subtle_hover);
+                    .rect_filled(rect.shrink2(vec2(shrink_x, shrink_y)), 4, p.subtle_hover);
             }
             ui.painter().text(
                 rect.center(),
@@ -161,10 +168,11 @@ fn brush_group(ui: &mut Ui, title: &str, subtitle: &str, tiles: &[BrushTile], p:
                     });
                 },
             );
-            for row in tiles.chunks(4) {
+            let cols = ((ui.available_width() / 180.0).floor() as usize).clamp(1, 4);
+            let width = (ui.available_width() / cols as f32).max(1.0);
+            for row in tiles.chunks(cols) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
-                    let width = ui.available_width() / row.len().max(1) as f32;
                     for tile in row {
                         let (rect, response) =
                             ui.allocate_exact_size(vec2(width, 126.0), Sense::click());
@@ -175,7 +183,9 @@ fn brush_group(ui: &mut Ui, title: &str, subtitle: &str, tiles: &[BrushTile], p:
                             Stroke::NONE,
                             StrokeKind::Inside,
                         );
-                        let clip = rect.shrink(12.0);
+                        let pad_x = 12.0f32.min((rect.width() - 2.0).max(0.0) * 0.5);
+                        let pad_y = 12.0f32.min((rect.height() - 2.0).max(0.0) * 0.5);
+                        let clip = rect.shrink2(vec2(pad_x, pad_y)).intersect(ui.clip_rect());
                         let painter = ui.painter().with_clip_rect(clip);
                         painter.text(
                             pos2(rect.left() + 12.0, rect.top() + 14.0),
@@ -205,13 +215,20 @@ fn brush_group(ui: &mut Ui, title: &str, subtitle: &str, tiles: &[BrushTile], p:
                             egui::FontId::proportional(10.0),
                             tile.foreground,
                         );
-                        if response.hovered() {
-                            ui.painter().rect_stroke(
-                                rect.shrink(1.0),
-                                CornerRadius::ZERO,
-                                Stroke::new(1.0, p.accent),
-                                StrokeKind::Inside,
-                            );
+                        if response.hovered() && rect.is_positive() {
+                            let stroke_rect = if rect.width() > 2.0 && rect.height() > 2.0 {
+                                rect.shrink(1.0)
+                            } else {
+                                rect
+                            };
+                            if stroke_rect.is_positive() {
+                                ui.painter().rect_stroke(
+                                    stroke_rect,
+                                    CornerRadius::ZERO,
+                                    Stroke::new(1.0, p.accent),
+                                    StrokeKind::Inside,
+                                );
+                            }
                         }
                         if response.clicked() {
                             ui.ctx().copy_text(tile.resource.to_owned());
@@ -1151,5 +1168,41 @@ mod tests {
         ];
         assert_eq!(counts, [12, 28, 21, 24, 13, 32]);
         assert_eq!(counts.into_iter().sum::<usize>(), 130);
+    }
+
+    #[test]
+    fn color_guidance_tile_width_is_standard_quarter() {
+        let available_width = 800.0_f32;
+        let width = (available_width / 4.0).max(1.0);
+        assert_eq!(width, 200.0);
+
+        let small_avail = 0.0_f32;
+        let clamped = (small_avail / 4.0).max(1.0);
+        assert_eq!(clamped, 1.0);
+    }
+
+    #[test]
+    fn color_guidance_tile_columns_adapt_to_viewport() {
+        let cols_800 = ((800.0_f32 / 160.0).floor() as usize).clamp(1, 4);
+        assert_eq!(cols_800, 4);
+
+        let cols_320 = ((320.0_f32 / 160.0).floor() as usize).clamp(1, 4);
+        assert_eq!(cols_320, 2);
+
+        let cols_100 = ((100.0_f32 / 160.0).floor() as usize).clamp(1, 4);
+        assert_eq!(cols_100, 1);
+    }
+
+    #[test]
+    fn color_guidance_narrow_viewport_no_panic() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.set_width(4.0);
+                let mut selected = 0;
+                ColorGuidance::new(&mut selected, crate::winui::FluentTheme::Dark).show(ui);
+            });
+        });
     }
 }

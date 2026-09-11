@@ -83,13 +83,17 @@ const DOCUMENTS: &[Document] = &[
     },
 ];
 
-fn rewrite_markdown_links(mut markdown: String, replacements: &[(&str, &str)]) -> String {
+fn rewrite_markdown_for_rustdoc(mut markdown: String, replacements: &[(&str, &str)]) -> String {
     for &(source, rustdoc) in replacements {
         // Replace link destinations, but do not replace filenames mentioned in
         // prose or code. The second form preserves an existing section anchor.
         markdown = markdown.replace(&format!("]({source})"), &format!("]({rustdoc})"));
         markdown = markdown.replace(&format!("]({source}#"), &format!("]({rustdoc}#"));
     }
+    // Mark tutorial/illustrative code fences in long-form guides as ignore so rustdoc
+    // renders them with Rust syntax highlighting without attempting to compile partial fragments as binaries.
+    markdown = markdown.replace("```rust\r\n", "```rust,ignore\r\n");
+    markdown = markdown.replace("```rust\n", "```rust,ignore\n");
     markdown
 }
 
@@ -114,7 +118,7 @@ fn main() {
 
         let markdown = fs::read_to_string(&source)
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", source.display()));
-        let markdown = rewrite_markdown_links(markdown, document.replacements);
+        let markdown = rewrite_markdown_for_rustdoc(markdown, document.replacements);
         let destination = out_dir.join(document.generated);
 
         if let Some(parent) = destination.parent() {

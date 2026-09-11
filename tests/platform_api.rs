@@ -15,6 +15,18 @@ fn native_shell_api_remains_public() {
     #[cfg(all(not(feature = "glow"), feature = "wgpu"))]
     assert!(matches!(options.renderer, eframe::Renderer::Wgpu));
     assert!(!RenderBackend::default().name().is_empty());
+
+    #[cfg(feature = "glow")]
+    {
+        let glow_opts = fluent_egui::winui::native_options_with_backend("Glow test", RenderBackend::Glow);
+        assert!(matches!(glow_opts.renderer, eframe::Renderer::Glow));
+    }
+
+    #[cfg(feature = "wgpu")]
+    {
+        let wgpu_opts = fluent_egui::winui::native_options_with_backend("Wgpu test", RenderBackend::Wgpu);
+        assert!(matches!(wgpu_opts.renderer, eframe::Renderer::Wgpu));
+    }
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "web"))]

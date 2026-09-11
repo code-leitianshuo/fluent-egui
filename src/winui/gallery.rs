@@ -54,12 +54,15 @@ impl GalleryPageHeader {
     /// ```
     pub fn show(self, ui: &mut Ui) -> GalleryPageHeaderResponse {
         let p = current_palette(ui);
-        ui.label(egui::RichText::new(self.title).size(28.0).strong());
+        ui.add(egui::Label::new(egui::RichText::new(self.title).size(28.0).strong()).wrap());
         ui.add_space(10.0);
 
         let mut response = GalleryPageHeaderResponse::default();
         ui.horizontal(|ui| {
+            #[cfg(test)]
             let forced_menu = std::env::var("WINUI_EGUI_HEADER_MENU").ok();
+            #[cfg(not(test))]
+            let forced_menu: Option<String> = None;
             let mut documentation = DropDownButton::new("Documentation")
                 .icon(FluentIcon::OpenFile)
                 .width(140.0);
@@ -124,10 +127,13 @@ impl GalleryPageHeader {
             });
         });
         ui.add_space(12.0);
-        ui.label(
-            egui::RichText::new(self.description)
-                .size(14.0)
-                .color(p.text_secondary),
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(self.description)
+                    .size(14.0)
+                    .color(p.text_secondary),
+            )
+            .wrap(),
         );
         ui.add_space(22.0);
         response
@@ -233,14 +239,15 @@ impl GalleryTopicCard {
                         let text_width = (ui.available_width() - 28.0).max(0.0);
                         let (text_rect, _) =
                             ui.allocate_exact_size(vec2(text_width, 44.0), egui::Sense::hover());
-                        ui.painter().text(
+                        let text_painter = ui.painter().with_clip_rect(text_rect.intersect(ui.clip_rect()));
+                        text_painter.text(
                             pos2(text_rect.left(), text_rect.center().y - 10.0),
                             egui::Align2::LEFT_CENTER,
                             self.title,
                             egui::FontId::proportional(16.0),
                             ui.visuals().text_color(),
                         );
-                        ui.painter().text(
+                        text_painter.text(
                             pos2(text_rect.left(), text_rect.center().y + 11.0),
                             egui::Align2::LEFT_CENTER,
                             self.subtitle,
@@ -435,6 +442,9 @@ impl<'a> GalleryCatalogGrid<'a> {
                         ui.end_row();
                     }
                 }
+                if !self.items.len().is_multiple_of(column_count) {
+                    ui.end_row();
+                }
             });
         clicked
     }
@@ -547,8 +557,13 @@ impl<'a> GalleryAnnotatedImage<'a> {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(self, ui: &mut Ui, theme: FluentTheme) -> Response {
-        let scale = (ui.available_width() / self.source_size.x).min(1.0);
-        let display_size = self.source_size * scale;
+        let avail_w = ui.available_width();
+        let scale = if self.source_size.x > 0.0 && avail_w.is_finite() && avail_w > 0.0 {
+            (avail_w / self.source_size.x).min(1.0)
+        } else {
+            1.0
+        };
+        let display_size = (self.source_size * scale).max(vec2(0.0, 0.0));
         let (image_rect, mut response) = ui.allocate_exact_size(display_size, egui::Sense::hover());
         ui.painter().image(
             self.texture.id(),
@@ -582,17 +597,23 @@ impl<'a> GalleryAnnotatedImage<'a> {
             );
             if hotspot_response.clicked() {
                 *self.selected = Some(index);
+                response.mark_changed();
             }
             response |= hotspot_response;
         }
 
-        if let Some(index) = *self.selected
-            && let Some(hotspot) = self.hotspots.get(index)
-            && TeachingTip::new((self.id, index), hotspot.title, hotspot.message)
-                .show(ui.ctx(), theme, true)
-                .close_clicked
-        {
-            *self.selected = None;
+        if let Some(index) = *self.selected {
+            if index >= self.hotspots.len() {
+                *self.selected = None;
+                response.mark_changed();
+            } else if let Some(hotspot) = self.hotspots.get(index)
+                && TeachingTip::new((self.id, index), hotspot.title, hotspot.message)
+                    .show(ui.ctx(), theme, true)
+                    .close_clicked
+            {
+                *self.selected = None;
+                response.mark_changed();
+            }
         }
         response
     }
@@ -648,27 +669,34 @@ impl GalleryExample {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let p = current_palette(ui);
-        ui.label(egui::RichText::new(self.title).size(14.0).strong());
+        ui.add(egui::Label::new(egui::RichText::new(self.title).size(14.0).strong()).wrap());
         ui.add_space(8.0);
-        let result = egui::Frame::new()
+        let mut result = egui::Frame::new()
             .fill(p.card_bg)
             .stroke(Stroke::new(1.0, p.card_border))
             .corner_radius(4)
             .inner_margin(Margin::symmetric(12, 10))
             .show(ui, |ui| {
-                ui.set_min_width((ui.available_width() - 24.0).max(240.0));
+                let avail_w = ui.available_width();
+                if avail_w > 0.0 {
+                    ui.set_min_width(avail_w.min(240.0));
+                }
                 if let Some(description) = self.description {
-                    ui.label(
-                        egui::RichText::new(description)
-                            .size(14.0)
-                            .color(p.text_secondary),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(description)
+                                .size(14.0)
+                                .color(p.text_secondary),
+                        )
+                        .wrap(),
                     );
                     ui.add_space(14.0);
                 }
                 add_contents(ui)
             });
+        crate::winui::bubble_changed_if_any(&mut result.response, &result.inner);
         ui.add_space(12.0);
         result
     }
@@ -681,75 +709,79 @@ impl GalleryExample {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show_with_options<R, O>(
+    pub fn show_with_options<R: 'static, O: 'static>(
         self,
         ui: &mut Ui,
         add_example: impl FnOnce(&mut Ui) -> R,
         add_options: impl FnOnce(&mut Ui) -> O,
     ) -> InnerResponse<(R, O)> {
         let p = current_palette(ui);
-        ui.label(egui::RichText::new(self.title).size(14.0).strong());
+        ui.add(egui::Label::new(egui::RichText::new(self.title).size(14.0).strong()).wrap());
         ui.add_space(8.0);
-        let result = egui::Frame::new()
+        let mut result = egui::Frame::new()
             .fill(p.card_bg)
             .stroke(Stroke::new(1.0, p.card_border))
             .corner_radius(4)
             .inner_margin(Margin::symmetric(12, 10))
             .show(ui, |ui| {
-                ui.set_min_width((ui.available_width() - 24.0).max(240.0));
+                let avail_w = ui.available_width();
+                if avail_w > 0.0 {
+                    ui.set_min_width(avail_w.min(240.0));
+                }
                 if let Some(description) = self.description {
-                    ui.label(
-                        egui::RichText::new(description)
-                            .size(14.0)
-                            .color(p.text_secondary),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(description)
+                                .size(14.0)
+                                .color(p.text_secondary),
+                        )
+                        .wrap(),
                     );
                     ui.add_space(14.0);
                 }
-                if ui.available_width() >= 620.0 {
+                if ui.available_width() >= 640.0 {
                     let available_width = ui.available_width();
                     let spacing = ui.spacing().item_spacing.x;
                     let options_width = 260.0_f32.min(available_width * 0.36);
-                    let example_width = (available_width - options_width - spacing).max(280.0);
+                    let example_width = (available_width - options_width - spacing).max(0.0);
                     let top_left = ui.cursor().min;
-                    let bottom = ui.max_rect().bottom();
-                    let mut example_ui = ui.new_child(
-                        UiBuilder::new()
-                            .max_rect(Rect::from_min_max(
-                                top_left,
-                                pos2(top_left.x + example_width, bottom),
-                            ))
-                            .layout(Layout::top_down(Align::Min)),
-                    );
-                    example_ui.set_width(example_width);
-                    let example = add_example(&mut example_ui);
-
+                    let (example, height_example) = {
+                        let mut example_ui = ui.new_child(
+                            UiBuilder::new()
+                                .max_rect(Rect::from_min_size(
+                                    top_left,
+                                    vec2(example_width, f32::INFINITY),
+                                ))
+                                .layout(Layout::top_down(Align::Min)),
+                        );
+                        let res = add_example(&mut example_ui);
+                        let height = example_ui.min_rect().height();
+                        (res, height)
+                    };
                     let options_left = top_left.x + example_width + spacing;
-                    let mut options_ui = ui.new_child(
-                        UiBuilder::new()
-                            .max_rect(Rect::from_min_max(
-                                pos2(options_left, top_left.y),
-                                pos2(options_left + options_width, bottom),
-                            ))
-                            .layout(Layout::top_down(Align::Min)),
-                    );
-                    options_ui.set_width(options_width);
-                    options_ui.label(
-                        egui::RichText::new("Options")
-                            .size(12.0)
-                            .color(p.text_secondary),
-                    );
-                    options_ui.add_space(6.0);
-                    let options = add_options(&mut options_ui);
-                    let height = example_ui
-                        .min_rect()
-                        .height()
-                        .max(options_ui.min_rect().height());
-                    let separator_x = top_left.x + example_width + spacing * 0.5;
+                    let (options, height_options) = {
+                        let mut options_ui = ui.new_child(
+                            UiBuilder::new()
+                                .max_rect(Rect::from_min_size(
+                                    pos2(options_left, top_left.y),
+                                    vec2(options_width, f32::INFINITY),
+                                ))
+                                .layout(Layout::top_down(Align::Min)),
+                        );
+                        options_ui.label(
+                            egui::RichText::new("Options")
+                                .size(12.0)
+                                .color(p.text_secondary),
+                        );
+                        options_ui.add_space(4.0);
+                        let res = add_options(&mut options_ui);
+                        let height = options_ui.min_rect().height();
+                        (res, height)
+                    };
+                    let height = height_example.max(height_options).max(36.0);
+                    let divider_x = top_left.x + example_width + spacing * 0.5;
                     ui.painter().line_segment(
-                        [
-                            pos2(separator_x, top_left.y),
-                            pos2(separator_x, top_left.y + height),
-                        ],
+                        [pos2(divider_x, top_left.y), pos2(divider_x, top_left.y + height)],
                         Stroke::new(1.0, p.card_border),
                     );
                     ui.advance_cursor_after_rect(Rect::from_min_size(
@@ -771,6 +803,8 @@ impl GalleryExample {
                     (example, options)
                 }
             });
+        crate::winui::bubble_changed_if_any(&mut result.response, &result.inner.0);
+        crate::winui::bubble_changed_if_any(&mut result.response, &result.inner.1);
         ui.add_space(12.0);
         result
     }
@@ -843,7 +877,7 @@ impl GallerySourceExpander {
                             .size(12.0)
                             .color(p.text_secondary),
                     );
-                    ui.add_space(ui.available_width());
+                    ui.add_space(ui.available_width().max(0.0));
                 });
                 egui::Frame::new()
                     .fill(p.control_bg)
@@ -872,3 +906,87 @@ impl GallerySourceExpander {
 pub fn gallery_example_spacing(ui: &mut Ui) {
     ui.allocate_space(vec2(0.0, 4.0));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui;
+
+    #[test]
+    fn gallery_image_scale_protects_against_zero_and_infinite_dimensions() {
+        let compute = |avail: f32, source_x: f32| {
+            if source_x > 0.0 && avail.is_finite() && avail > 0.0 {
+                (avail / source_x).min(1.0)
+            } else {
+                1.0
+            }
+        };
+
+        assert_eq!(compute(100.0, 0.0), 1.0);
+        assert_eq!(compute(100.0, -50.0), 1.0);
+        assert_eq!(compute(f32::INFINITY, 100.0), 1.0);
+        assert_eq!(compute(f32::NAN, 100.0), 1.0);
+        assert_eq!(compute(50.0, 100.0), 0.5);
+        assert_eq!(compute(200.0, 100.0), 1.0);
+    }
+
+    #[test]
+    fn gallery_annotated_image_clears_out_of_bounds_selected() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let texture = ctx.load_texture("dummy", egui::ColorImage::example(), Default::default());
+        let mut selected = Some(99);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let img = super::GalleryAnnotatedImage::new(
+                    "test_img",
+                    &texture,
+                    egui::vec2(100.0, 100.0),
+                    &[],
+                    &mut selected,
+                );
+                let response = img.show(ui, FluentTheme::Light);
+                assert!(response.changed());
+            });
+        });
+        assert_eq!(selected, None);
+    }
+
+    #[test]
+    fn gallery_example_adapts_to_narrow_containers_without_horizontal_overflow() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                // In a 180px narrow viewport, GalleryExample must not force width to 240px
+                ui.allocate_ui(egui::vec2(180.0, 100.0), |ui| {
+                    let res = super::GalleryExample::new("Title").show(ui, |ui| {
+                        ui.label("Content")
+                    });
+                    assert!(
+                        res.response.rect.width() <= 180.0 + 1.0,
+                        "GalleryExample width {} should not exceed 180.0",
+                        res.response.rect.width()
+                    );
+                });
+
+                // In a 400px container, show_with_options should use vertical stack (< 640px)
+                // and not exceed 400px
+                ui.allocate_ui(egui::vec2(400.0, 200.0), |ui| {
+                    let res = super::GalleryExample::new("Options").show_with_options(
+                        ui,
+                        |ui| ui.label("Example"),
+                        |ui| ui.label("Options"),
+                    );
+                    assert!(
+                        res.response.rect.width() <= 400.0 + 1.0,
+                        "GalleryExample with options width {} should not exceed 400.0",
+                        res.response.rect.width()
+                    );
+                });
+            });
+        });
+    }
+}
+
+

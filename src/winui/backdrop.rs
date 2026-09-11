@@ -8,7 +8,7 @@ use super::FluentTheme;
 /// let theme = fluent_egui::winui::FluentTheme::Light;
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum BackdropKind {
     /// Let DWM select the appropriate material. The shell currently resolves this to Mica.
     ///
@@ -124,7 +124,7 @@ pub fn sync_window_backdrop(
 
 #[cfg(windows)]
 mod platform {
-    use std::{cell::Cell, ffi::c_void, mem::size_of};
+    use std::{cell::RefCell, collections::HashMap, ffi::c_void, mem::size_of};
 
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use windows_sys::Win32::{
@@ -134,13 +134,15 @@ mod platform {
             DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
             DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
         },
-        UI::Controls::MARGINS,
+        UI::{Controls::MARGINS, WindowsAndMessaging::IsWindow},
     };
 
     use super::{BackdropKind, BackdropStatus, FluentTheme};
 
+    const MAX_BACKDROP_CACHE_ENTRIES: usize = 16;
+
     thread_local! {
-        static LAST_BACKDROP: Cell<Option<(isize, bool, i32, bool)>> = const { Cell::new(None) };
+        static BACKDROP_CACHE: RefCell<HashMap<isize, (bool, i32, bool)>> = RefCell::new(HashMap::new());
     }
 
     pub(super) fn sync_window_backdrop(
@@ -154,7 +156,18 @@ mod platform {
         let RawWindowHandle::Win32(handle) = window_handle.as_raw() else {
             return BackdropStatus::Unsupported;
         };
-        let hwnd = handle.hwnd.get() as HWND;
+        let raw_hwnd = handle.hwnd.get();
+        if raw_hwnd == 0 {
+            return BackdropStatus::Unsupported;
+        }
+        let hwnd = raw_hwnd as HWND;
+        if unsafe { IsWindow(hwnd) } == 0 {
+            BACKDROP_CACHE.with(|cache| {
+                cache.borrow_mut().remove(&raw_hwnd);
+            });
+            return BackdropStatus::Unsupported;
+        }
+
         let dark_mode: i32 = i32::from(theme.is_dark());
         let material_key: i32 = match kind {
             BackdropKind::Auto | BackdropKind::Mica => 2, // DWMSBT_MAINWINDOW
@@ -164,18 +177,18 @@ mod platform {
             BackdropKind::None => 1, // DWMSBT_NONE
         };
 
-        let previous = LAST_BACKDROP.with(|last| last.get());
-        let cache_key = (handle.hwnd.get(), theme.is_dark(), material_key);
-        if previous.is_some_and(|state| (state.0, state.1, state.2) == cache_key) {
+        let previous = BACKDROP_CACHE.with(|cache| cache.borrow().get(&raw_hwnd).copied());
+        if let Some((prev_dark, prev_material, _)) = previous
+            && prev_dark == theme.is_dark() && prev_material == material_key
+        {
             return BackdropStatus::Applied;
         }
 
-        let window_changed = previous.is_none_or(|state| state.0 != handle.hwnd.get());
-        let theme_changed = previous.is_none_or(|state| state.1 != theme.is_dark());
-        let material_changed = previous.is_none_or(|state| state.2 != material_key);
+        let theme_changed = previous.is_none_or(|state| state.0 != theme.is_dark());
+        let material_changed = previous.is_none_or(|state| state.1 != material_key);
 
-        let mut legacy_fallback = previous.is_some_and(|state| state.3);
-        if material_changed || window_changed {
+        let mut legacy_fallback = previous.is_some_and(|state| state.2);
+        if material_changed {
             // A negative margin makes DWM's material cover the entire OpenGL client area.
             let margin = if matches!(kind, BackdropKind::None) {
                 0
@@ -228,28 +241,31 @@ mod platform {
                 }
             }
 
-            if let Err(error) = set_attribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, 2)
-                && !legacy_fallback
-                && !matches!(kind, BackdropKind::None)
-            {
-                return BackdropStatus::Failed(error);
+            // Window corner preference (rounded corners) is a Windows 11 feature.
+            // On Windows 10 or older environments, this returns E_INVALIDARG (0x80070057).
+            // We ignore errors here so that backdrops remain functional on Windows 10.
+            if !matches!(kind, BackdropKind::None) {
+                let _ = set_attribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, 2);
             }
         }
 
-        if (theme_changed || window_changed)
-            && let Err(error) = set_attribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, dark_mode)
-            && !legacy_fallback
-            && !matches!(kind, BackdropKind::None)
-        {
-            return BackdropStatus::Failed(error);
+        if theme_changed {
+            // Attribute 20 (DWMWA_USE_IMMERSIVE_DARK_MODE) is supported on Windows 10 2004+ and Windows 11.
+            // On Windows 10 versions 1809 to 1909, attribute 19 was used.
+            if set_attribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, dark_mode).is_err() {
+                let _ = set_attribute(hwnd, 19, dark_mode);
+            }
         }
-        LAST_BACKDROP.with(|last| {
-            last.set(Some((
-                cache_key.0,
-                cache_key.1,
-                cache_key.2,
-                legacy_fallback,
-            )))
+
+        BACKDROP_CACHE.with(|cache| {
+            let mut map = cache.borrow_mut();
+            if map.len() >= MAX_BACKDROP_CACHE_ENTRIES {
+                map.retain(|&id, _| unsafe { IsWindow(id as HWND) != 0 });
+                if map.len() >= MAX_BACKDROP_CACHE_ENTRIES {
+                    map.clear();
+                }
+            }
+            map.insert(raw_hwnd, (theme.is_dark(), material_key, legacy_fallback));
         });
         BackdropStatus::Applied
     }
@@ -296,5 +312,34 @@ mod platform {
         _kind: BackdropKind,
     ) -> BackdropStatus {
         BackdropStatus::Unsupported
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_backdrop_kind_properties() {
+        assert_eq!(BackdropKind::default(), BackdropKind::Auto);
+        let kinds = [
+            BackdropKind::Auto,
+            BackdropKind::Mica,
+            BackdropKind::Acrylic,
+            BackdropKind::Tabbed,
+            BackdropKind::Aero,
+            BackdropKind::None,
+        ];
+        for kind in kinds {
+            let cloned = kind;
+            assert_eq!(cloned, kind);
+        }
+    }
+
+    #[test]
+    fn test_backdrop_status_variants() {
+        assert_eq!(BackdropStatus::Applied, BackdropStatus::Applied);
+        assert_ne!(BackdropStatus::Applied, BackdropStatus::Unsupported);
+        assert_eq!(BackdropStatus::Failed(-1), BackdropStatus::Failed(-1));
     }
 }

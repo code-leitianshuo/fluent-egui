@@ -129,7 +129,7 @@ pub fn fluent_icon_catalog() -> &'static [FluentIconEntry] {
     static CATALOG: OnceLock<Vec<FluentIconEntry>> = OnceLock::new();
     CATALOG.get_or_init(|| {
         serde_json::from_str::<Vec<RawIconEntry>>(include_str!("../assets/IconsData.json"))
-            .expect("embedded WinUI icon catalog must be valid JSON")
+            .unwrap_or_default()
             .into_iter()
             .filter_map(|entry| {
                 let value = u32::from_str_radix(&entry.code, 16).ok()?;
@@ -200,40 +200,82 @@ impl<'a> FluentIconCatalog<'a> {
     /// ```
     pub fn show(self, ui: &mut Ui, theme: FluentTheme) {
         let catalog = fluent_icon_catalog();
+        if catalog.is_empty() {
+            return;
+        }
         *self.selected = (*self.selected).min(catalog.len().saturating_sub(1));
+        let p = palette(theme);
+        let has_query = !self.query.trim().is_empty();
+        let filtered_indices: Vec<usize> = if has_query {
+            catalog
+                .iter()
+                .enumerate()
+                .filter(|(_, icon)| icon.matches(self.query))
+                .map(|(i, _)| i)
+                .collect()
+        } else {
+            (0..catalog.len()).collect()
+        };
+
+        if has_query
+            && !filtered_indices.contains(self.selected)
+            && let Some(&first_match) = filtered_indices.first()
+        {
+            *self.selected = first_match;
+        }
+
         ui.columns(2, |columns| {
             columns[0].vertical(|ui| {
                 ui.label(RichText::new("Segoe Fluent icons").size(16.0).strong());
+                if filtered_indices.is_empty() {
+                    ui.add_space(16.0);
+                    ui.label(
+                        RichText::new(format!("No icons match \"{}\"", self.query))
+                            .color(p.text_secondary),
+                    );
+                    return;
+                }
                 egui::ScrollArea::vertical()
                     .id_salt("complete_icon_catalog")
                     .max_height(self.max_height)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            for (index, icon) in catalog.iter().enumerate() {
-                                if !icon.matches(self.query) {
-                                    continue;
-                                }
+                            for &index in &filtered_indices {
+                                let icon = &catalog[index];
+                                let is_selected = *self.selected == index;
                                 let (rect, response) =
                                     ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::click());
-                                let p = palette(theme);
+                                let (card_bg, stroke) = if is_selected {
+                                    (p.accent, egui::Stroke::new(2.0, p.accent))
+                                } else if response.hovered() {
+                                    (p.control_hover, egui::Stroke::new(1.0, p.card_border))
+                                } else {
+                                    (p.card_bg, egui::Stroke::new(1.0, p.card_border))
+                                };
                                 ui.painter().rect(
                                     rect,
                                     4,
-                                    if response.hovered() {
-                                        p.control_hover
-                                    } else {
-                                        p.card_bg
-                                    },
-                                    egui::Stroke::new(1.0, p.card_border),
+                                    card_bg,
+                                    stroke,
                                     egui::StrokeKind::Inside,
                                 );
+                                let glyph_color = if is_selected {
+                                    p.on_accent
+                                } else {
+                                    p.text_primary
+                                };
+                                let text_color = if is_selected {
+                                    p.on_accent
+                                } else {
+                                    p.text_secondary
+                                };
                                 ui.painter().text(
                                     pos2(rect.center().x, rect.top() + 34.0),
                                     egui::Align2::CENTER_CENTER,
                                     icon.glyph,
                                     icon_font_id(28.0),
-                                    p.text_primary,
+                                    glyph_color,
                                 );
                                 let label_clip = egui::Rect::from_min_max(
                                     pos2(rect.left() + 6.0, rect.bottom() - 30.0),
@@ -244,7 +286,7 @@ impl<'a> FluentIconCatalog<'a> {
                                     egui::Align2::CENTER_CENTER,
                                     &icon.name,
                                     egui::FontId::proportional(11.0),
-                                    p.text_secondary,
+                                    text_color,
                                 );
                                 if response.clicked() {
                                     *self.selected = index;
@@ -254,7 +296,18 @@ impl<'a> FluentIconCatalog<'a> {
                     });
             });
             columns[1].vertical(|ui| {
-                let selected = &catalog[*self.selected];
+                let selected_opt = if filtered_indices.is_empty() {
+                    None
+                } else if filtered_indices.contains(self.selected) {
+                    catalog.get(*self.selected)
+                } else {
+                    filtered_indices.first().and_then(|&i| catalog.get(i))
+                };
+                let Some(selected) = selected_opt else {
+                    ui.label(RichText::new("No icon selected").size(16.0).strong());
+                    ui.label(RichText::new("No matching icons in catalog").color(p.text_secondary));
+                    return;
+                };
                 ui.label(RichText::new("Selected icon").size(16.0).strong());
                 FluentBorder::new().show(ui, |ui| {
                     ui.vertical_centered(|ui| {
@@ -298,5 +351,32 @@ mod tests {
             Some("GlobalNavButton")
         );
         assert!(catalog.iter().any(|icon| icon.name == "Wifi"));
+    }
+
+    #[test]
+    fn icon_catalog_browser_syncs_filtered_selection() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let mut selected = 0; // GlobalNavButton
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let browser = FluentIconCatalog::new("Wifi", &mut selected);
+                browser.show(ui, FluentTheme::Light);
+            });
+        });
+        // Selection must be updated to the first matching Wifi icon, not 0
+        let catalog = fluent_icon_catalog();
+        assert!(catalog[selected].matches("Wifi"));
+    }
+
+    #[test]
+    fn test_icon_entry_matches_and_glyph_formatting() {
+        let catalog = fluent_icon_catalog();
+        let wifi = catalog.iter().find(|icon| icon.name == "Wifi").unwrap();
+        assert!(wifi.matches("wifi"));
+        assert!(wifi.matches(&wifi.code));
+        assert!(!wifi.matches("nonexistent_tag_xyz_12345"));
+        assert_eq!(wifi.code_glyph(), format!("\\u{{{}}}", wifi.code));
+        assert_eq!(wifi.text_glyph(), format!("&#x{};", wifi.code));
     }
 }

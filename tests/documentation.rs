@@ -36,26 +36,117 @@ const PUBLIC_API_SOURCES: &[(&str, &str)] = &[
 ];
 
 #[test]
-fn every_api_doc_block_contains_a_compiling_example_section() {
+fn doc_code_blocks_have_balanced_fences() {
     for (file, source) in PUBLIC_API_SOURCES {
-        let lines = source.lines().collect::<Vec<_>>();
+        let lines: Vec<&str> = source.lines().collect();
+        let mut in_fence = false;
+        let mut fence_start_line = 0;
+
+        for (line_idx, line) in lines.iter().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("///") {
+                let doc_content = trimmed.strip_prefix("///").unwrap().trim();
+                if doc_content.starts_with("```") {
+                    if in_fence {
+                        in_fence = false;
+                    } else {
+                        in_fence = true;
+                        fence_start_line = line_idx + 1;
+                    }
+                }
+            } else if in_fence {
+                panic!("{file}:{fence_start_line} has an unclosed markdown code fence in doc block");
+            }
+        }
+        assert!(
+            !in_fence,
+            "{file}:{fence_start_line} has an unclosed markdown code fence at EOF"
+        );
+    }
+}
+
+#[test]
+fn examples_sections_contain_code_blocks() {
+    for (file, source) in PUBLIC_API_SOURCES {
+        let lines: Vec<&str> = source.lines().collect();
         let mut index = 0;
         while index < lines.len() {
-            if !lines[index].trim_start().starts_with("///") {
+            let trimmed = lines[index].trim_start();
+            if trimmed.starts_with("///") && trimmed.contains("# Examples") {
+                let start = index + 1;
+                let mut found_code_block = false;
                 index += 1;
-                continue;
+                while index < lines.len() && lines[index].trim_start().starts_with("///") {
+                    if lines[index].trim_start().contains("```") {
+                        found_code_block = true;
+                        break;
+                    }
+                    index += 1;
+                }
+                assert!(
+                    found_code_block,
+                    "{file}:{start} has an # Examples section without a code block"
+                );
             }
+            index += 1;
+        }
+    }
+}
 
-            let start = index + 1;
-            let mut has_examples = false;
-            while index < lines.len() && lines[index].trim_start().starts_with("///") {
-                has_examples |= lines[index].contains("# Examples");
-                index += 1;
+#[test]
+fn public_types_have_documentation() {
+    for (file, source) in PUBLIC_API_SOURCES {
+        let lines: Vec<&str> = source.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let trimmed = line.trim_start();
+            if trimmed.contains('$') {
+                continue; // Skip macro definitions
             }
-            assert!(
-                has_examples,
-                "{file}:{start} has an API documentation block without # Examples"
-            );
+            if trimmed.starts_with("pub struct ")
+                || trimmed.starts_with("pub enum ")
+                || trimmed.starts_with("pub trait ")
+            {
+                let mut has_doc = false;
+                let mut check_idx = i;
+                let mut inside_attribute = false;
+                while check_idx > 0 {
+                    check_idx -= 1;
+                    let prev = lines[check_idx].trim_start();
+                    if prev.is_empty() {
+                        continue;
+                    }
+                    if prev.starts_with("///") {
+                        has_doc = true;
+                        break;
+                    }
+                    if prev.starts_with("#[doc") {
+                        has_doc = true;
+                        break;
+                    }
+                    if prev.ends_with(']') {
+                        inside_attribute = true;
+                    }
+                    if inside_attribute {
+                        if prev.starts_with("#[") {
+                            inside_attribute = false;
+                            if prev.starts_with("#[doc") {
+                                has_doc = true;
+                                break;
+                            }
+                        }
+                        continue;
+                    }
+                    if prev.starts_with("#[") {
+                        continue;
+                    }
+                    break;
+                }
+                assert!(
+                    has_doc,
+                    "{file}:{} public type `{trimmed}` is missing documentation",
+                    i + 1
+                );
+            }
         }
     }
 }

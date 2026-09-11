@@ -1,9 +1,11 @@
 use eframe::egui::{self, Align, Layout, Margin, RichText, Vec2, pos2, vec2};
+use fluent_egui::prelude::*;
 use fluent_egui::winui::{
     self, AccentButton, AutoSuggestBox, BackdropKind, BreadcrumbBar, CalendarDatePicker,
     CalendarView, ContentDialog, ContentDialogAction, CornerRadiusTable, CounterControl,
-    CounterMode, DatePicker, DropDownButton, FluentButton, FluentContentButton, FluentDate,
-    FluentIcon, FluentIconCatalog, FluentProgressBar, FluentSlider, FluentTheme, FluentTime,
+    CounterMode, DatePicker, DropDownButton, FluentCheckBox, FluentContentButton,
+    FluentDate, FluentIconCatalog, FluentProgressBar, FluentRadioButton,
+    FluentTime,
     GalleryAnnotatedImage, GalleryCatalogGrid, GalleryCatalogItem, GalleryExample,
     GalleryImageHotspot, GalleryPageHeader, GallerySettings, GallerySourceExpander,
     GalleryTopicCard, HyperlinkButton, IconButton, InfoBadge, InfoBadgeKind, InfoBar, InfoBarKind,
@@ -11,7 +13,7 @@ use fluent_egui::winui::{
     ResourceScopePreview, RichEditBox, RichTextBlock, SegmentedControl, SettingsChoiceRow,
     SettingsExpander, SettingsNavigationRow, SpacingRamp, SplitButton, TabView, TeachingTip,
     TemperatureConverterControl, ThemeConfig, TimePicker, TimePickerClock, Toast, ToggleButton,
-    ToggleSwitch, TriStateCheckBox, TypographyRamp, ValidatedPasswordBox, WinUiExt, animated_page,
+    ToggleSwitch, TriStateCheckBox, TypographyRamp, ValidatedPasswordBox, animated_page,
     card_columns, combo_option, fluent_combo_box, fluent_text_edit, navigation_branch_item,
     navigation_child_item, navigation_item, section_card, setting_row, settings_footer,
     settings_group, validated_submit_button,
@@ -577,9 +579,11 @@ const CONTROL_CATEGORIES: &[&str] = &[
     not(target_os = "ios")
 ))]
 fn main() -> eframe::Result {
-    winui::run_native(
+    let backend = winui::RenderBackend::default();
+    winui::run_native_with_backend(
         "WinUI for egui Gallery",
         ThemeConfig::new(FluentTheme::Light),
+        backend,
         DemoApp::new,
     )
 }
@@ -600,6 +604,12 @@ fn active_renderer_name() -> &'static str {
 #[cfg(target_os = "ios")]
 fn active_renderer_name() -> &'static str {
     "WGPU / Metal"
+}
+
+#[cfg(target_os = "ios")]
+#[unsafe(no_mangle)]
+pub extern "C" fn ios_demo_init(cc: &eframe::CreationContext<'_>) -> *mut DemoApp {
+    Box::into_raw(Box::new(DemoApp::new(cc)))
 }
 
 #[cfg(all(target_arch = "wasm32", feature = "web"))]
@@ -806,6 +816,10 @@ struct DemoApp {
     radio_background: usize,
     radio_border: usize,
     slider_value: f32,
+    slider_ranged: f32,
+    slider_step: f32,
+    slider_ticks: f32,
+    slider_vertical: f32,
     progress: f32,
     segmented: usize,
     input: String,
@@ -860,6 +874,7 @@ struct DemoApp {
     scratch_markup: String,
     scratch_loaded: bool,
     selected_date: FluentDate,
+    unselected_date: FluentDate,
     selected_time: FluentTime,
     controls_view: usize,
     selected_control: usize,
@@ -949,6 +964,7 @@ struct DemoApp {
     image_stretch: usize,
     grid_column_spacing: f32,
     grid_row_spacing: f32,
+    grid_striped: bool,
     grid_column: f32,
     grid_row: f32,
     gridview_column_space: f64,
@@ -1017,7 +1033,6 @@ struct DemoApp {
     storage_pickers: StoragePickersDemoState,
 }
 
-#[cfg_attr(target_os = "ios", allow(dead_code))]
 impl DemoApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let theme = if std::env::var("WINUI_EGUI_THEME")
@@ -1207,6 +1222,10 @@ impl DemoApp {
             radio_background: 0,
             radio_border: 1,
             slider_value: 38.0,
+            slider_ranged: 50.0,
+            slider_step: 10.0,
+            slider_ticks: 40.0,
+            slider_vertical: 50.0,
             progress: 0.68,
             segmented: 0,
             input: "Fluent design".into(),
@@ -1265,6 +1284,7 @@ impl DemoApp {
             scratch_markup: "<StackPanel BorderThickness=\"1\" BorderBrush=\"Green\" CornerRadius=\"4\" Padding=\"3\">\n  <TextBlock Text=\"This is a sample TextBlock.\" />\n  <Button Content=\"Click me!\" />\n</StackPanel>".into(),
             scratch_loaded: false,
             selected_date: FluentDate::new(2026, 7, 18),
+            unselected_date: FluentDate::UNSET,
             selected_time: FluentTime::new(20, 30),
             controls_view: 0,
             selected_control: 2,
@@ -1354,6 +1374,7 @@ impl DemoApp {
             image_stretch: 2,
             grid_column_spacing: 8.0,
             grid_row_spacing: 8.0,
+            grid_striped: true,
             grid_column: 0.0,
             grid_row: 0.0,
             gridview_column_space: 5.0,
@@ -1444,13 +1465,19 @@ impl DemoApp {
     }
 
     fn theme_config(&self) -> ThemeConfig {
+        let accent = if self.accent_index == 0 {
+            winui::default_accent(self.theme)
+        } else {
+            winui::accent_presets(self.theme)[self.accent_index % 6]
+        };
         ThemeConfig::new(self.theme)
-            .with_accent(winui::accent_presets(self.theme)[self.accent_index])
+            .with_accent(accent)
             .with_animations(self.animations)
+            .with_backdrop(self.material_kind())
     }
 
     fn apply_theme(&self, ctx: &egui::Context, frame: &eframe::Frame) {
-        winui::apply_theme(ctx, self.theme_config());
+        let _ = winui::apply_runtime_theme(ctx, frame, self.theme_config());
         self.sync_material(frame);
         ctx.request_repaint();
     }
@@ -1459,6 +1486,17 @@ impl DemoApp {
         if self.page != page {
             self.page = page;
             self.page_revision = self.page_revision.wrapping_add(1);
+        }
+    }
+
+    fn navigate_to_control(&mut self, control_id: &str) -> bool {
+        if let Some(index) = CONTROL_CATALOG.iter().position(|entry| entry.id == control_id) {
+            self.selected_control = index;
+            self.show_all_controls = false;
+            self.set_page(Page::Controls);
+            true
+        } else {
+            false
         }
     }
 
@@ -1471,7 +1509,6 @@ impl DemoApp {
         }
     }
 
-    #[cfg_attr(any(target_arch = "wasm32", target_os = "ios"), allow(dead_code))]
     fn material_kind(&self) -> BackdropKind {
         match self.material {
             1 => BackdropKind::Acrylic,
@@ -1499,8 +1536,10 @@ impl DemoApp {
     }
 
     fn show_nav(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
-        ui.set_min_width(224.0);
-        ui.set_max_width(224.0);
+        let avail_w = ui.available_width();
+        let nav_w = if avail_w > 0.0 { 224.0_f32.min(avail_w) } else { 224.0 };
+        ui.set_min_width(nav_w);
+        ui.set_max_width(nav_w);
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(FluentIcon::Controls.glyph())
@@ -1511,25 +1550,6 @@ impl DemoApp {
         });
         ui.add_space(10.0);
 
-        let query = self.search.trim().to_ascii_lowercase();
-        let selected_matches = CONTROL_CATALOG
-            .get(self.selected_control)
-            .is_some_and(|entry| {
-                query.is_empty()
-                    || entry.id.to_ascii_lowercase().contains(&query)
-                    || entry.title.to_ascii_lowercase().contains(&query)
-            });
-        if !selected_matches
-            && let Some(index) = CONTROL_CATALOG.iter().position(|entry| {
-                entry.id.to_ascii_lowercase().contains(&query)
-                    || entry.title.to_ascii_lowercase().contains(&query)
-            })
-        {
-            self.selected_control = index;
-            self.expanded_control_category = CONTROL_CATEGORIES
-                .iter()
-                .position(|category| *category == CONTROL_CATALOG[index].category);
-        }
 
         let max_nav_height = (ui.available_height() - 70.0).max(160.0);
         egui::ScrollArea::vertical()
@@ -1741,6 +1761,19 @@ impl DemoApp {
                             });
                         }
                     }
+                    if !query.is_empty() {
+                        let total_matches = CONTROL_CATALOG
+                            .iter()
+                            .filter(|entry| {
+                                entry.id.to_ascii_lowercase().contains(&query)
+                                    || entry.title.to_ascii_lowercase().contains(&query)
+                            })
+                            .count();
+                        if total_matches == 0 {
+                            ui.add_space(4.0);
+                            ui.label(egui::RichText::new("No matching controls").weak().small());
+                        }
+                    }
                 });
                 self.expanded_control_category = expanded_category;
                 if controls.header_response.clicked() {
@@ -1808,7 +1841,6 @@ impl DemoApp {
             } else {
                 FluentTheme::Light
             };
-            self.accent_index = 0;
             self.apply_theme(ui.ctx(), frame);
         }
     }
@@ -1831,8 +1863,9 @@ impl DemoApp {
                     .on_hover_text("More options");
                 ui.add(IconButton::new(FluentIcon::Notification))
                     .on_hover_text("Notifications");
+                let search_w = (ui.available_width() - 80.0).clamp(100.0, 260.0);
                 ui.add_sized(
-                    [260.0, 32.0],
+                    [search_w, 32.0],
                     fluent_text_edit(&mut self.search).hint_text("Search controls"),
                 );
             });
@@ -1880,6 +1913,9 @@ impl DemoApp {
             ui.example("Featured controls", |ui| {
                 ui.wrap(|ui| {
                     ui.accent_button("Button");
+                    ui.subtle_button("Subtle");
+                    ui.icon_button(FluentIcon::Check);
+                    ui.checkbox(&mut self.check_value, "CheckBox");
                     ui.toggle(&mut self.notifications, "ToggleSwitch");
                     ui.slider(&mut self.slider_value, 0.0..=100.0);
                     ui.control(ProgressRing::new(None));
@@ -2024,21 +2060,19 @@ impl DemoApp {
                 GalleryExample::new("StaticResource versus ThemeResource")
                     .show(ui, |ui| {
                         ui.label("Toggle the theme using the theme switch button in the top right corner.");
-                        let p = winui::palette(self.theme);
-                        egui::Frame::new().fill(p.app_bg).inner_margin(Margin::same(12)).show(ui, |ui| {
+                        let p = winui::palette_with_config(self.theme_config());
+                        winui::content_frame_with_config(self.theme_config()).inner_margin(Margin::same(12)).show(ui, |ui| {
                             ui.label("StaticResource uses the value defined when the app starts and does not update when the theme changes.");
                         });
-                        egui::Frame::new().fill(p.card_bg).inner_margin(Margin::same(12)).show(ui, |ui| {
-                            ui.label("ThemeResource adapts automatically to the current theme. When the app switches theme, its value changes.");
+                        winui::card_frame_with_config(self.theme_config()).inner_margin(Margin::same(12)).show(ui, |ui| {
+                            ui.label(format!("ThemeResource adapts automatically to the current theme (card alpha: {}). When the app switches theme, its value changes.", p.card_bg.a()));
                         });
                     });
                 GalleryExample::new("Define a new theme resource").show(ui, |ui| {
                     ui.label(
                         "Toggle the theme using the theme switch button in the top right corner.",
                     );
-                    let p = winui::palette(self.theme);
-                    egui::Frame::new()
-                        .fill(p.app_bg)
+                    winui::surface_frame(self.theme)
                         .corner_radius(4)
                         .inner_margin(Margin::same(8))
                         .show(ui, |ui| {
@@ -2073,10 +2107,8 @@ impl DemoApp {
                     ui.vertical(|ui| {
                         ui.add(FluentButton::new("Default button"));
                         ui.add(FluentButton::new("Styled button").min_width(200.0));
-                        let danger = winui::palette(self.theme).danger;
-                        egui::Frame::new()
-                            .fill(danger)
-                            .corner_radius(4)
+                        winui::card_frame(self.theme)
+                            .fill(winui::palette(self.theme).danger)
                             .show(ui, |ui| {
                                 ui.add_sized(
                                     [200.0, 32.0],
@@ -2333,11 +2365,14 @@ impl DemoApp {
                 ui.label(RichText::new("UserControl").size(18.0).strong());
                 ui.label("A UserControl combines existing controls and logic into one reusable unit, encapsulating functionality and maintaining a consistent presentation.");
                 GalleryExample::new("Temperature Converter UserControl example").show(ui, |ui| {
-                    TemperatureConverterControl::new(
+                    let conv_resp = TemperatureConverterControl::new(
                         &mut self.temperature_input,
                         &mut self.temperature_result,
                     )
                     .show(ui);
+                    if conv_resp.convert_response.clicked() {
+                        self.toast_until = ui.input(|i| i.time) + 2.0;
+                    }
                 });
             }
             GuidePage::ScratchPad => {
@@ -2361,9 +2396,17 @@ impl DemoApp {
                             fluent_text_edit(&mut self.input).hint_text("TextBox"),
                         );
                         ui.horizontal(|ui| {
-                            ui.checkbox(&mut self.check_value, "CheckBox");
-                            ui.radio_value(&mut self.radio_value, 0, "Option A");
-                            ui.radio_value(&mut self.radio_value, 1, "Option B");
+                            ui.add(FluentCheckBox::new(&mut self.check_value, "CheckBox"));
+                            ui.add(FluentRadioButton::new(
+                                &mut self.radio_value,
+                                0,
+                                "Option A",
+                            ));
+                            ui.add(FluentRadioButton::new(
+                                &mut self.radio_value,
+                                1,
+                                "Option B",
+                            ));
                         });
                         ui.add(ToggleSwitch::new(&mut self.toggle_button).label("ToggleSwitch"));
                     }
@@ -2470,11 +2513,20 @@ impl DemoApp {
                 });
             }
             GuidePage::Iconography => {
-                ui.add_sized(
-                    [320.0, 32.0],
-                    fluent_text_edit(&mut self.suggest_text)
-                        .hint_text("Search icons by name, code, or tags"),
-                );
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        [320.0, 32.0],
+                        fluent_text_edit(&mut self.suggest_text)
+                            .hint_text("Search icons by name, code, or tags"),
+                    );
+                    if let Some(entry) = winui::fluent_icon_catalog().get(self.collection_selected) {
+                        ui.label(
+                            RichText::new(format!("Selected: {} ({})", entry.name, entry.code_glyph()))
+                                .size(13.0)
+                                .color(ui.visuals().weak_text_color()),
+                        );
+                    }
+                });
                 ui.add_space(12.0);
                 FluentIconCatalog::new(self.suggest_text.trim(), &mut self.collection_selected)
                     .show(ui, self.theme);
@@ -3371,10 +3423,13 @@ impl DemoApp {
                         "RichTextBlock",
                         "TextBox",
                     ];
-                    AutoSuggestBox::new(&mut self.suggest_text, suggestions)
+                    let auto_resp = AutoSuggestBox::new(&mut self.suggest_text, suggestions)
                         .hint_text("Find a text control")
                         .width(ui.available_width())
                         .show(ui);
+                    if let Some(chosen) = auto_resp.chosen {
+                        self.suggest_text = chosen;
+                    }
                     ui.horizontal(|ui| {
                         ui.add_sized(
                             [ui.available_width() - 86.0, 32.0],
@@ -3597,7 +3652,28 @@ if let Some(index) = list.show(ui).invoked {
             ui.label("WebView2 is powered by the Chromium engine.");
             ui.add_space(12.0);
             let size = vec2(ui.available_width(), 500.0);
-            winui::WebView2::new().size(size).show_surface(ui, |_| {});
+            winui::WebView2::new().size(size).show_surface(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(48.0);
+                    ui.label(
+                        RichText::new("https://learn.microsoft.com/windows/apps/design/")
+                            .size(15.0)
+                            .color(ui.visuals().hyperlink_color),
+                    );
+                    ui.add_space(16.0);
+                    ui.label(
+                        RichText::new(
+                            "Microsoft Learn: Windows App SDK & WinUI 3 Design Guidance",
+                        )
+                        .size(18.0)
+                        .strong(),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(
+                        "WebView2 embeds web technologies (HTML, CSS, and JavaScript) in native applications.",
+                    );
+                });
+            });
         });
         GallerySourceExpander::new(
             "webview2_source",
@@ -3723,19 +3799,26 @@ if let Some(index) = list.show(ui).invoked {
                 winui::FluentBorder::new()
                     .margin(Margin::ZERO)
                     .show(ui, |ui| {
-                        winui::TitleBar::new(preview_title)
+                        let titlebar_resp = winui::TitleBar::new(preview_title)
                             .subtitle(preview_subtitle)
                             .icon(FluentIcon::Controls)
                             .back_button_visible(preview_back)
                             .pane_toggle_button_visible(preview_pane)
                             .show(ui, |ui| {
                                 ui.add(PersonPicture::new("JD").size(30.0));
+                                let tb_search_w = (ui.available_width() - 40.0).clamp(100.0, 260.0);
                                 ui.add_sized(
-                                    [260.0, 32.0],
+                                    [tb_search_w, 32.0],
                                     fluent_text_edit(&mut self.titlebar_search)
                                         .hint_text("Search..."),
                                 );
                             });
+                        if titlebar_resp.back_clicked {
+                            self.selected_control = 0;
+                        }
+                        if titlebar_resp.pane_toggle_clicked {
+                            self.split_pane_open = !self.split_pane_open;
+                        }
                     });
             },
             |ui| {
@@ -3778,7 +3861,7 @@ if let Some(index) = list.show(ui).invoked {
         });
         GallerySourceExpander::new(
             "titlebar_window_source",
-            "ctx.show_viewport_immediate(viewport_id, ViewportBuilder::default(), |ui, _| {\n    TitleBar::new(\"WinUI Gallery\").show(ui, |_| {});\n    NavigationView::new(&mut selected, &items).show(ui);\n});",
+            "ctx.show_viewport_immediate(viewport_id, ViewportBuilder::default(), |ui, _| {\n    TitleBar::new(\"WinUI Gallery\").show(ui, |ui| { ui.label(\"Custom Header\"); });\n    NavigationView::new(&mut selected, &items).show(ui);\n});",
         )
         .show(ui);
 
@@ -3795,11 +3878,16 @@ if let Some(index) = list.show(ui).invoked {
                     if ui.input(|input| input.viewport().close_requested()) {
                         open = false;
                     }
-                    winui::TitleBar::new(&title)
+                    let tb_resp = winui::TitleBar::new(&title)
                         .subtitle(&subtitle)
                         .back_button_visible(true)
                         .pane_toggle_button_visible(true)
-                        .show(ui, |_| {});
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("Custom TitleBar Header").small());
+                        });
+                    if tb_resp.back_clicked {
+                        open = false;
+                    }
                     ui.separator();
                     ui.label(RichText::new("NavigationView content").size(22.0));
                 },
@@ -3931,7 +4019,7 @@ if let Some(index) = list.show(ui).invoked {
         ui.add_space(12.0);
 
         GalleryExample::new("A MenuFlyout with cascading menus.").show(ui, |ui| {
-            winui::MenuFlyout::new(
+            let resp = winui::MenuFlyout::new(
                 "File Options",
                 vec![
                     winui::MenuItem::new("Open"),
@@ -3947,6 +4035,9 @@ if let Some(index) = list.show(ui).invoked {
                 ],
             )
             .show(ui);
+            if let Some(path) = resp.selected_path {
+                self.button_output = format!("Selected cascading item at path: {:?}", path);
+            }
         });
         GallerySourceExpander::new(
             "menu_flyout_cascade_source",
@@ -3956,7 +4047,7 @@ if let Some(index) = list.show(ui).invoked {
         ui.add_space(12.0);
 
         GalleryExample::new("A MenuFlyout with icons.").show(ui, |ui| {
-            winui::MenuFlyout::new(
+            let resp = winui::MenuFlyout::new(
                 "Edit Options",
                 vec![
                     winui::MenuItem::new("Share").icon(FluentIcon::Upload),
@@ -3969,6 +4060,9 @@ if let Some(index) = list.show(ui).invoked {
                 ],
             )
             .show(ui);
+            if let Some(index) = resp.selected {
+                self.button_output = format!("Selected icon menu item: {index}");
+            }
         });
         GallerySourceExpander::new(
             "menu_flyout_icons_source",
@@ -3978,7 +4072,7 @@ if let Some(index) = list.show(ui).invoked {
         ui.add_space(12.0);
 
         GalleryExample::new("A MenuFlyout with icons and Keyboard Accelerators.").show(ui, |ui| {
-            winui::MenuFlyout::new(
+            let resp = winui::MenuFlyout::new(
                 "Edit Options",
                 vec![
                     winui::MenuItem::new("Share")
@@ -3996,6 +4090,9 @@ if let Some(index) = list.show(ui).invoked {
                 ],
             )
             .show(ui);
+            if let Some(index) = resp.selected {
+                self.button_output = format!("Selected shortcut menu item: {index}");
+            }
         });
         GallerySourceExpander::new(
             "menu_flyout_shortcuts_source",
@@ -4185,17 +4282,13 @@ if let Some(index) = list.show(ui).invoked {
         ui.add_space(12.0);
 
         GalleryExample::new("A hyperlink button that handles a Click event.").show(ui, |ui| {
-            if ui.add(HyperlinkButton::new("Go to ToggleButton")).clicked()
-                && let Some(index) = CONTROL_CATALOG
-                    .iter()
-                    .position(|entry| entry.id == "ToggleButton")
-            {
-                self.selected_control = index;
+            if ui.add(HyperlinkButton::new("Go to ToggleButton")).clicked() {
+                self.navigate_to_control("ToggleButton");
             }
         });
         GallerySourceExpander::new(
             "hyperlink_click_source",
-            "if ui.add(HyperlinkButton::new(\"Go to ToggleButton\")).clicked() {\n    navigate_to(\"ToggleButton\");\n}",
+            "if ui.add(HyperlinkButton::new(\"Go to ToggleButton\")).clicked() {\n    self.navigate_to_control(\"ToggleButton\");\n}",
         )
         .show(ui);
     }
@@ -4212,6 +4305,7 @@ if let Some(index) = list.show(ui).invoked {
             egui::Color32::GRAY,
             egui::Color32::BLACK,
         ];
+        let mut apply_color = false;
         GalleryExample::new("A SplitButton controlling text color in a RichEditBox")
             .show_with_options(
                 ui,
@@ -4220,6 +4314,7 @@ if let Some(index) = list.show(ui).invoked {
                         winui::ColorSplitButton::new(&mut self.demo_color, &colors[..8]).show(ui);
                     if result.response.clicked() {
                         self.toast_until = ui.input(|input| input.time) + 2.6;
+                        apply_color = true;
                     }
                 },
                 |ui| {
@@ -4230,6 +4325,14 @@ if let Some(index) = list.show(ui).invoked {
                     );
                 },
             );
+        if apply_color {
+            self.rich_text.push_str(&format!(
+                " [Color: #{:02X}{:02X}{:02X}]",
+                self.demo_color.r(),
+                self.demo_color.g(),
+                self.demo_color.b()
+            ));
+        }
         GallerySourceExpander::new(
             "split_button_color_source",
             "let result = ColorSplitButton::new(&mut text_color, &colors).show(ui);\nif result.response.clicked() {\n    apply_color_to_selection(text_color);\n}",
@@ -4238,9 +4341,12 @@ if let Some(index) = list.show(ui).invoked {
         ui.add_space(12.0);
 
         GalleryExample::new("A SplitButton with text").show(ui, |ui| {
-            winui::ColorSplitButton::new(&mut self.demo_color, &colors)
+            let result = winui::ColorSplitButton::new(&mut self.demo_color, &colors)
                 .label("Choose color")
                 .show(ui);
+            if result.response.clicked() {
+                self.toast_until = ui.input(|input| input.time) + 2.6;
+            }
         });
         GallerySourceExpander::new(
             "split_button_text_source",
@@ -4427,6 +4533,28 @@ if let Some(index) = list.show(ui).invoked {
         );
     }
 
+    fn location_from_index(idx: usize) -> winui::StoragePickerLocation {
+        match idx {
+            0 => winui::StoragePickerLocation::DocumentsLibrary,
+            1 => winui::StoragePickerLocation::ComputerFolder,
+            2 => winui::StoragePickerLocation::Desktop,
+            3 => winui::StoragePickerLocation::Downloads,
+            4 => winui::StoragePickerLocation::HomeGroup,
+            5 => winui::StoragePickerLocation::MusicLibrary,
+            6 => winui::StoragePickerLocation::PicturesLibrary,
+            7 => winui::StoragePickerLocation::VideosLibrary,
+            8 => winui::StoragePickerLocation::Objects3D,
+            _ => winui::StoragePickerLocation::Unspecified,
+        }
+    }
+
+    fn view_mode_from_index(idx: usize) -> winui::StoragePickerViewMode {
+        match idx {
+            1 => winui::StoragePickerViewMode::Thumbnail,
+            _ => winui::StoragePickerViewMode::List,
+        }
+    }
+
     fn show_annotated_scroll_bar_page(&mut self, ui: &mut egui::Ui) {
         const COUNTS: [usize; 5] = [32, 50, 8, 70, 90];
         const NAMES: [&str; 5] = ["Azure", "Crimson", "Cyan", "Fuchsia", "Gold"];
@@ -4583,7 +4711,11 @@ if let Some(index) = list.show(ui).invoked {
                 ui.label(RichText::new("Options:").strong());
                 for index in 0..3 {
                     if ui
-                        .radio_value(&mut selected, index, format!("Option {}", index + 1))
+                        .add(FluentRadioButton::new(
+                            &mut selected,
+                            index,
+                            format!("Option {}", index + 1),
+                        ))
                         .clicked()
                     {
                         output = format!("You selected Option {}", index + 1);
@@ -4595,7 +4727,7 @@ if let Some(index) = list.show(ui).invoked {
         );
         GallerySourceExpander::new(
             "radio_button_group_source",
-            "ui.radio_value(&mut selected, 0, \"Option 1\");\nui.radio_value(&mut selected, 1, \"Option 2\");\nui.radio_value(&mut selected, 2, \"Option 3\");",
+            "ui.add(FluentRadioButton::new(&mut selected, 0, \"Option 1\"));\nui.add(FluentRadioButton::new(&mut selected, 1, \"Option 2\"));\nui.add(FluentRadioButton::new(&mut selected, 2, \"Option 3\"));",
         )
         .show(ui);
         ui.add_space(12.0);
@@ -4605,12 +4737,12 @@ if let Some(index) = list.show(ui).invoked {
         GalleryExample::new("Two RadioButtons controls with strings as options.").show(ui, |ui| {
             ui.label(RichText::new("Background").strong());
             for (index, label) in ["Green", "Yellow", "White"].iter().enumerate() {
-                ui.radio_value(&mut background, index, *label);
+                ui.add(FluentRadioButton::new(&mut background, index, *label));
             }
             ui.add_space(8.0);
             ui.label(RichText::new("Border").strong());
             for (index, label) in ["Green", "Yellow", "White"].iter().enumerate() {
-                ui.radio_value(&mut border, index, *label);
+                ui.add(FluentRadioButton::new(&mut border, index, *label));
             }
             let fills = [
                 egui::Color32::from_rgb(0, 128, 0),
@@ -4633,7 +4765,7 @@ if let Some(index) = list.show(ui).invoked {
         });
         GallerySourceExpander::new(
             "radio_button_colors_source",
-            "ui.radio_value(&mut background, 0, \"Green\");\nui.radio_value(&mut background, 1, \"Yellow\");\nui.radio_value(&mut background, 2, \"White\");\nui.radio_value(&mut border, 0, \"Green\");\nui.radio_value(&mut border, 1, \"Yellow\");\nui.radio_value(&mut border, 2, \"White\");",
+            "ui.add(FluentRadioButton::new(&mut background, 0, \"Green\"));\nui.add(FluentRadioButton::new(&mut background, 1, \"Yellow\"));\nui.add(FluentRadioButton::new(&mut background, 2, \"White\"));\nui.add(FluentRadioButton::new(&mut border, 0, \"Green\"));\nui.add(FluentRadioButton::new(&mut border, 1, \"Yellow\"));\nui.add(FluentRadioButton::new(&mut border, 2, \"White\"));",
         )
         .show(ui);
         self.radio_value = selected;
@@ -5412,7 +5544,10 @@ if let Some(index) = list.show(ui).invoked {
 
     fn show_check_box_page(&mut self, ui: &mut egui::Ui) {
         GalleryExample::new("A 2-state CheckBox").show(ui, |ui| {
-            ui.checkbox(&mut self.checkbox_two_state, "Two-state CheckBox");
+            ui.add(FluentCheckBox::new(
+                &mut self.checkbox_two_state,
+                "Two-state CheckBox",
+            ));
             ui.label(if self.checkbox_two_state {
                 "Checked"
             } else {
@@ -5421,7 +5556,7 @@ if let Some(index) = list.show(ui).invoked {
         });
         GallerySourceExpander::new(
             "checkbox_two_state_source",
-            "ui.checkbox(&mut checked, \"Two-state CheckBox\");",
+            "ui.add(FluentCheckBox::new(&mut checked, \"Two-state CheckBox\"));",
         )
         .show(ui);
         ui.add_space(12.0);
@@ -5449,7 +5584,10 @@ if let Some(index) = list.show(ui).invoked {
                 self.checkbox_options = [value; 3];
             }
             for (index, option) in self.checkbox_options.iter_mut().enumerate() {
-                ui.checkbox(option, format!("Option {}", index + 1));
+                ui.add(FluentCheckBox::new(
+                    option,
+                    format!("Option {}", index + 1),
+                ));
             }
             select_all = if self.checkbox_options.iter().all(|value| *value) {
                 Some(true)
@@ -5758,14 +5896,12 @@ if let Some(index) = list.show(ui).invoked {
         )
         .show(ui);
         ui.add_space(12.0);
-        let mut ranged = 50.0;
-        let mut step = 10.0;
-        let step_snapshot = step;
+        let step_snapshot = self.slider_step;
         GalleryExample::new("A Slider with range and steps specified.").show_with_options(
             ui,
             |ui| {
                 ui.add(
-                    FluentSlider::new(&mut ranged, 10.0..=90.0)
+                    FluentSlider::new(&mut self.slider_ranged, 10.0..=90.0)
                         .step_by(step_snapshot)
                         .show_value(true)
                         .width(ui.available_width().min(420.0)),
@@ -5773,7 +5909,7 @@ if let Some(index) = list.show(ui).invoked {
             },
             |ui| {
                 ui.add(
-                    FluentSlider::new(&mut step, 1.0..=25.0)
+                    FluentSlider::new(&mut self.slider_step, 1.0..=25.0)
                         .show_value(true)
                         .width(ui.available_width()),
                 );
@@ -5785,10 +5921,9 @@ if let Some(index) = list.show(ui).invoked {
         )
         .show(ui);
         ui.add_space(12.0);
-        let mut ticks = 40.0;
         GalleryExample::new("A Slider with tick marks.").show(ui, |ui| {
             ui.add(
-                FluentSlider::new(&mut ticks, 0.0..=100.0)
+                FluentSlider::new(&mut self.slider_ticks, 0.0..=100.0)
                     .show_value(true)
                     .width(ui.available_width().min(420.0)),
             );
@@ -5796,17 +5931,16 @@ if let Some(index) = list.show(ui).invoked {
         });
         GallerySourceExpander::new("slider_ticks_source", "FluentSlider with tick marks").show(ui);
         ui.add_space(12.0);
-        let mut vertical = 50.0;
         GalleryExample::new("A vertical slider with range and tick marks specified.").show(
             ui,
             |ui| {
                 ui.horizontal(|ui| {
                     ui.add(
-                        FluentSlider::new(&mut vertical, 0.0..=100.0)
+                        FluentSlider::new(&mut self.slider_vertical, 0.0..=100.0)
                             .vertical(220.0)
                             .show_value(true),
                     );
-                    ui.label(format!("{vertical:.0}"));
+                    ui.label(format!("{:.0}", self.slider_vertical));
                 });
             },
         );
@@ -6049,7 +6183,11 @@ if let Some(index) = list.show(ui).invoked {
         .show(ui);
         ui.add_space(12.0);
         GalleryExample::new("Other clipboard operations").show(ui, |ui| {
-            winui::ClipboardControl::new(&mut self.clipboard_text).show(ui);
+            let resp = winui::ClipboardControl::new(&mut self.clipboard_text).show(ui);
+            if resp.copy_clicked {
+                ui.ctx().copy_text(self.clipboard_text.clone());
+                self.toast_until = ui.input(|input| input.time) + 2.0;
+            }
         });
         GallerySourceExpander::new(
             "clipboard_other_source",
@@ -6135,14 +6273,14 @@ if let Some(index) = list.show(ui).invoked {
                     winui::compact_sizing(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.add(FluentButton::new("Button"));
-                            ui.checkbox(&mut self.check_value, "CheckBox");
+                            ui.add(FluentCheckBox::new(&mut self.check_value, "CheckBox"));
                             ui.add_sized([180.0, 32.0], fluent_text_edit(&mut self.input));
                         });
                     });
                 } else {
                     ui.horizontal_wrapped(|ui| {
                         ui.add(FluentButton::new("Button"));
-                        ui.checkbox(&mut self.check_value, "CheckBox");
+                        ui.add(FluentCheckBox::new(&mut self.check_value, "CheckBox"));
                         ui.add_sized([180.0, 32.0], fluent_text_edit(&mut self.input));
                     });
                 }
@@ -6555,6 +6693,23 @@ if let Some(index) = list.show(ui).invoked {
     }
 
     fn show_media_player_page(&mut self, ui: &mut egui::Ui) {
+        let status = winui::detect_platform_capability(winui::PlatformCapability::MediaPlayback);
+        InfoBar::new(
+            "Platform media playback",
+            format!(
+                "Backend status: {} (native acceleration available: {}).",
+                status.label(),
+                status.is_available()
+            ),
+        )
+        .kind(if status.is_available() {
+            InfoBarKind::Success
+        } else {
+            InfoBarKind::Informational
+        })
+        .show(ui);
+        ui.add_space(12.0);
+
         GalleryExample::new("A MediaPlayerElement with transport controls.").show(ui, |ui| {
             winui::MediaPlayerElement::new(&mut self.media_playing, &mut self.media_position)
                 .show(ui);
@@ -6651,30 +6806,42 @@ if let Some(index) = list.show(ui).invoked {
     }
 
     fn show_command_bar_page(&mut self, ui: &mut egui::Ui) {
-        GalleryExample::new("A command bar with labels on the side free floating in a page")
+        GalleryExample::new("A command bar with labels on the side and secondary commands overflow")
             .show_with_options(
                 ui,
                 |ui| {
-                    winui::CommandBar::show(ui, |ui| {
-                        ui.add(winui::AppBarButton::new("New", FluentIcon::Add));
-                        ui.add(winui::AppBarButton::new("Open", FluentIcon::OpenFile));
-                        ui.add(winui::AppBarButton::new("Save", FluentIcon::Save));
-                        ui.add(winui::AppBarSeparator);
-                        ui.add(winui::AppBarToggleButton::new(
-                            &mut self.toggle_button,
-                            "Favorite",
-                            FluentIcon::Favorite,
-                        ));
-                    });
+                    winui::CommandBar::show_with_secondary(
+                        ui,
+                        "gallery_command_bar",
+                        |ui| {
+                            ui.add(winui::AppBarButton::new("New", FluentIcon::Add));
+                            ui.add(winui::AppBarButton::new("Open", FluentIcon::OpenFile));
+                            ui.add(winui::AppBarButton::new("Save", FluentIcon::Save));
+                            ui.add(winui::AppBarSeparator);
+                            ui.add(winui::AppBarToggleButton::new(
+                                &mut self.toggle_button,
+                                "Favorite",
+                                FluentIcon::Favorite,
+                            ));
+                        },
+                        Some(|ui: &mut egui::Ui| {
+                            if ui.add(FluentButton::new("Settings")).clicked() {
+                                ui.close();
+                            }
+                            if ui.add(FluentButton::new("About")).clicked() {
+                                ui.close();
+                            }
+                        }),
+                    );
                 },
                 |ui| {
-                    ui.checkbox(&mut self.compact_mode, "IsOpen");
+                    ui.add(FluentCheckBox::new(&mut self.compact_mode, "IsOpen"));
                     ui.label("DefaultLabelPosition: Right");
                 },
             );
         GallerySourceExpander::new(
             "command_bar_source",
-            "CommandBar::show(ui, |ui| add_app_bar_commands(ui))",
+            "CommandBar::show_with_secondary(ui, \"cmd_bar\", |ui| add_commands(ui), Some(|ui| add_secondary(ui)))",
         )
         .show(ui);
     }
@@ -7044,11 +7211,20 @@ if let Some(index) = list.show(ui).invoked {
             ui,
             |ui| {
                 ui.label("Arrival date");
-                CalendarDatePicker::new(&mut self.selected_date)
+                CalendarDatePicker::new(&mut self.unselected_date)
                     .placeholder("Select a date")
                     .width(240.0)
                     .show(ui);
-                ui.label(format!("Selected: {}", self.selected_date.display()));
+                ui.horizontal(|ui| {
+                    if self.unselected_date.is_set() {
+                        ui.label(format!("Selected: {}", self.unselected_date.display()));
+                        if ui.button("Clear date").clicked() {
+                            self.unselected_date = FluentDate::UNSET;
+                        }
+                    } else {
+                        ui.label("No date selected yet (showing placeholder).");
+                    }
+                });
             },
         );
         GallerySourceExpander::new(
@@ -7353,40 +7529,42 @@ if let Some(index) = list.show(ui).invoked {
         GalleryExample::new("Content inside of a Viewbox.").show_with_options(
             ui,
             |ui| {
-                winui::Viewbox::new(vec2(size, size)).show(ui, |ui| {
-                    egui::Frame::new()
-                        .fill(egui::Color32::DARK_GRAY)
-                        .stroke(egui::Stroke::new(
-                            (size * 0.075).max(1.0),
-                            egui::Color32::GRAY,
-                        ))
-                        .show(ui, |ui| {
-                            let stripe_width = (size - 30.0).max(20.0) / 4.0;
-                            ui.horizontal(|ui| {
-                                for color in [
-                                    egui::Color32::BLUE,
-                                    egui::Color32::GREEN,
-                                    egui::Color32::RED,
-                                    egui::Color32::YELLOW,
-                                ] {
-                                    let (rect, _) = ui.allocate_exact_size(
-                                        vec2(stripe_width, (size * 0.05).max(4.0)),
-                                        egui::Sense::hover(),
-                                    );
-                                    ui.painter().rect_filled(rect, 0, color);
-                                }
+                winui::Viewbox::new(vec2(size, size))
+                    .aspect_ratio(1.0)
+                    .show(ui, |ui| {
+                        egui::Frame::new()
+                            .fill(egui::Color32::DARK_GRAY)
+                            .stroke(egui::Stroke::new(
+                                (size * 0.075).max(1.0),
+                                egui::Color32::GRAY,
+                            ))
+                            .show(ui, |ui| {
+                                let stripe_width = (size - 30.0).max(20.0) / 4.0;
+                                ui.horizontal(|ui| {
+                                    for color in [
+                                        egui::Color32::BLUE,
+                                        egui::Color32::GREEN,
+                                        egui::Color32::RED,
+                                        egui::Color32::YELLOW,
+                                    ] {
+                                        let (rect, _) = ui.allocate_exact_size(
+                                            vec2(stripe_width, (size * 0.05).max(4.0)),
+                                            egui::Sense::hover(),
+                                        );
+                                        ui.painter().rect_filled(rect, 0, color);
+                                    }
+                                });
+                                ui.add(
+                                    egui::Image::new(&self.slices_texture).fit_to_exact_size(vec2(
+                                        (size - 30.0).max(20.0),
+                                        (size * 0.55).max(20.0),
+                                    )),
+                                );
+                                ui.vertical_centered(|ui| {
+                                    ui.label("This is text.");
+                                });
                             });
-                            ui.add(
-                                egui::Image::new(&self.slices_texture).fit_to_exact_size(vec2(
-                                    (size - 30.0).max(20.0),
-                                    (size * 0.55).max(20.0),
-                                )),
-                            );
-                            ui.vertical_centered(|ui| {
-                                ui.label("This is text.");
-                            });
-                        });
-                });
+                    });
             },
             |ui| {
                 ui.label("Width/Height");
@@ -7400,17 +7578,25 @@ if let Some(index) = list.show(ui).invoked {
                     .iter()
                     .enumerate()
                 {
-                    ui.radio_value(&mut self.viewbox_stretch, index, *label);
+                    ui.add(FluentRadioButton::new(
+                        &mut self.viewbox_stretch,
+                        index,
+                        *label,
+                    ));
                 }
                 ui.label("StretchDirection");
                 for (index, label) in ["UpOnly", "DownOnly", "Both"].iter().enumerate() {
-                    ui.radio_value(&mut self.viewbox_direction, index, *label);
+                    ui.add(FluentRadioButton::new(
+                        &mut self.viewbox_direction,
+                        index,
+                        *label,
+                    ));
                 }
             },
         );
         GallerySourceExpander::new(
             "viewbox_source",
-            "Viewbox::new(vec2(size, size)).show(ui, content)",
+            "Viewbox::new(vec2(size, size)).aspect_ratio(1.0).show(ui, content)",
         )
         .show(ui);
     }
@@ -7524,8 +7710,14 @@ if let Some(index) = list.show(ui).invoked {
             if response.changed() {
                 match winui::evaluate_number_expression(&self.number_expression) {
                     Ok(value) => {
-                        self.number_value = value;
-                        self.number_expression_result = format!("{value}");
+                        let clamped = value.clamp(-1000.0, 1000.0);
+                        self.number_value = clamped;
+                        if (clamped - value).abs() > f64::EPSILON {
+                            self.number_expression_result =
+                                format!("{value} (clamped to {clamped} within [-1000, 1000])");
+                        } else {
+                            self.number_expression_result = format!("{value}");
+                        }
                     }
                     Err(error) => self.number_expression_result = error,
                 }
@@ -7548,10 +7740,10 @@ if let Some(index) = list.show(ui).invoked {
                     NumberBox::new(&mut self.number_value)
                         .range(-1000.0..=1000.0)
                         .step(10.0)
-                        .spin_button_placement(if placement == 0 {
-                            winui::NumberBoxSpinButtonPlacement::Inline
-                        } else {
-                            winui::NumberBoxSpinButtonPlacement::Compact
+                        .spin_button_placement(match placement {
+                            0 => winui::NumberBoxSpinButtonPlacement::Inline,
+                            1 => winui::NumberBoxSpinButtonPlacement::Compact,
+                            _ => winui::NumberBoxSpinButtonPlacement::Hidden,
                         })
                         .width(160.0),
                 );
@@ -7560,6 +7752,7 @@ if let Some(index) = list.show(ui).invoked {
                 ui.label("SpinButton placement");
                 ui.radio_value(&mut self.number_spin_placement, 0, "Inline");
                 ui.radio_value(&mut self.number_spin_placement, 1, "Compact");
+                ui.radio_value(&mut self.number_spin_placement, 2, "Hidden");
             },
         );
         GallerySourceExpander::new(
@@ -7873,6 +8066,46 @@ if let Some(index) = list.show(ui).invoked {
         GallerySourceExpander::new(
             "grid_source",
             "GridPanel::new(id, 3).spacing(vec2(column_spacing, row_spacing))",
+        )
+        .show(ui);
+        ui.add_space(12.0);
+
+        let grid_striped_snapshot = self.grid_striped;
+        GalleryExample::new("A GridPanel with striped alternating rows.").show_with_options(
+            ui,
+            |ui| {
+                winui::GridPanel::new("demo_grid_panel", 3)
+                    .spacing(vec2(column_spacing, row_spacing))
+                    .striped(grid_striped_snapshot)
+                    .show(ui, |ui| {
+                        ui.label(egui::RichText::new("Column 1").strong());
+                        ui.label(egui::RichText::new("Column 2").strong());
+                        ui.label(egui::RichText::new("Status").strong());
+                        ui.end_row();
+
+                        ui.label("Row 1 - Item Alpha");
+                        ui.label("Detail A");
+                        ui.label("Active");
+                        ui.end_row();
+
+                        ui.label("Row 2 - Item Beta");
+                        ui.label("Detail B");
+                        ui.label("Pending");
+                        ui.end_row();
+
+                        ui.label("Row 3 - Item Gamma");
+                        ui.label("Detail C");
+                        ui.label("Completed");
+                        ui.end_row();
+                    });
+            },
+            |ui| {
+                ui.checkbox(&mut self.grid_striped, "Alternating row stripes");
+            },
+        );
+        GallerySourceExpander::new(
+            "grid_panel_striped_source",
+            "GridPanel::new(\"demo_grid\", 3).striped(true).show(ui, |ui| ...)",
         )
         .show(ui);
     }
@@ -8217,30 +8450,37 @@ if let Some(index) = list.show(ui).invoked {
     }
 
     fn show_pull_to_refresh_page(&mut self, ui: &mut egui::Ui) {
+        let is_refreshing = self.toggle_button;
         for (index, title) in ["Basic PullToRefresh", "Custom Icon PullToRefresh"]
             .into_iter()
             .enumerate()
         {
-            GalleryExample::new(title).show(ui, |ui| {
-                let response = winui::PullToRefresh::show(ui, |ui| {
-                    if index == 1 {
-                        ui.horizontal(|ui| {
-                            ui.add(IconButton::new(FluentIcon::Refresh));
-                            ui.label("Custom refresh visualizer");
-                        });
+            GalleryExample::new(title).show_with_options(
+                ui,
+                |ui| {
+                    let response = winui::PullToRefresh::show_state(ui, is_refreshing, |ui| {
+                        if index == 1 {
+                            ui.horizontal(|ui| {
+                                ui.add(IconButton::new(FluentIcon::Refresh));
+                                ui.label("Custom refresh visualizer");
+                            });
+                        }
+                        for item in 1..=5 {
+                            ui.add_sized([360.0, 36.0], FluentButton::subtle(format!("Item {item}")));
+                        }
+                    });
+                    if response.refresh_requested {
+                        self.repeat_count = self.repeat_count.saturating_add(1);
                     }
-                    for item in 1..=5 {
-                        ui.add_sized([360.0, 36.0], FluentButton::subtle(format!("Item {item}")));
-                    }
-                });
-                if response.refresh_requested {
-                    self.repeat_count = self.repeat_count.saturating_add(1);
-                }
-                ui.label(format!("Refresh count: {}", self.repeat_count));
-            });
+                    ui.label(format!("Refresh count: {}", self.repeat_count));
+                },
+                |ui| {
+                    ui.add(FluentCheckBox::new(&mut self.toggle_button, "Is Refreshing"));
+                },
+            );
             GallerySourceExpander::new(
                 format!("pull_to_refresh_source_{index}"),
-                "PullToRefresh::show(ui, content) returns refresh_requested",
+                "PullToRefresh::show_state(ui, refreshing, content) returns refresh_requested",
             )
             .show(ui);
             if index == 0 {
@@ -8252,23 +8492,23 @@ if let Some(index) = list.show(ui).invoked {
     fn show_relative_panel_page(&mut self, ui: &mut egui::Ui) {
         GalleryExample::new("A RelativePanel control.").show(ui, |ui| {
             winui::RelativePanel::new(vec2(360.0, 180.0)).show(ui, |panel| {
-                panel.put(
-                    vec2(0.0, 0.0),
+                let r1 = panel.align_top_left(
                     vec2(50.0, 50.0),
                     egui::Button::new("").fill(egui::Color32::RED),
                 );
-                panel.put(
-                    vec2(58.0, 0.0),
+                let _r2 = panel.right_of(
+                    &r1,
+                    8.0,
                     vec2(50.0, 50.0),
                     egui::Button::new("").fill(egui::Color32::BLUE),
                 );
-                panel.put(
-                    vec2(310.0, 0.0),
+                let r3 = panel.align_top_right(
                     vec2(50.0, 50.0),
                     egui::Button::new("").fill(egui::Color32::GREEN),
                 );
-                panel.put(
-                    vec2(310.0, 58.0),
+                let _r4 = panel.below(
+                    &r3,
+                    8.0,
                     vec2(50.0, 50.0),
                     egui::Button::new("").fill(egui::Color32::YELLOW),
                 );
@@ -8276,7 +8516,7 @@ if let Some(index) = list.show(ui).invoked {
         });
         GallerySourceExpander::new(
             "relative_panel_source",
-            "RelativePanel::new(size).show(ui, |panel| panel.put(offset, size, child))",
+            "RelativePanel::new(size).show(ui, |panel| {\n    let r1 = panel.align_top_left(size, child1);\n    let r2 = panel.right_of(&r1, 8.0, size, child2);\n    let r3 = panel.align_top_right(size, child3);\n    let r4 = panel.below(&r3, 8.0, size, child4);\n})",
         )
         .show(ui);
     }
@@ -9250,7 +9490,7 @@ if let Some(index) = list.show(ui).invoked {
                                     "The background of this grid animates when the theme changes.",
                                 );
                                 ui.add(FluentButton::new("Button"));
-                                ui.checkbox(&mut self.check_value, "CheckBox");
+                                ui.add(FluentCheckBox::new(&mut self.check_value, "CheckBox"));
                             }
                         });
                 },
@@ -9320,7 +9560,13 @@ if let Some(index) = list.show(ui).invoked {
                         6 => "Compact overlay keeps a small picture-in-picture window on top.",
                         _ => "Create an AppWindow from the application-owned winit window.",
                     });
-                    winui::AppWindow::new().show(ui);
+                    let win_resp = winui::AppWindow::new().show(ui);
+                    if win_resp.new_window_clicked {
+                        self.multiple_window_visible = true;
+                    }
+                    if win_resp.compact_overlay_clicked {
+                        self.compact_mode = !self.compact_mode;
+                    }
                     if ui
                         .add(FluentButton::new(match index {
                             5 => "Show window (Fullscreen mode)",
@@ -9411,13 +9657,17 @@ if let Some(index) = list.show(ui).invoked {
             GalleryExample::new(title).show_with_options(
                 ui,
                 |ui| {
-                    winui::TitleBar::new(title_text)
+                    let tb_resp = winui::TitleBar::new(title_text)
                         .icon(FluentIcon::Window)
+                        .back_button_visible(true)
                         .show(ui, |ui| {
                             if ui.add(FluentButton::new("Show window")).clicked() {
                                 self.show_titlebar_window = true;
                             }
                         });
+                    if tb_resp.back_clicked {
+                        self.show_titlebar_window = false;
+                    }
                 },
                 |ui| match index {
                     0 => {
@@ -9479,9 +9729,15 @@ if let Some(index) = list.show(ui).invoked {
                     if ui.input(|input| input.viewport().close_requested()) {
                         open = false;
                     }
-                    winui::TitleBar::new(&title)
+                    let tb_resp = winui::TitleBar::new(&title)
                         .icon(FluentIcon::Window)
-                        .show(ui, |_| {});
+                        .back_button_visible(true)
+                        .show(ui, |ui| {
+                            ui.label(RichText::new("App Window TitleBar").small());
+                        });
+                    if tb_resp.back_clicked {
+                        open = false;
+                    }
                     ui.label("AppWindowTitleBar viewport fallback");
                 },
             );
@@ -9640,11 +9896,14 @@ if let Some(index) = list.show(ui).invoked {
                 GalleryExample::new(title).show_with_options(
                     ui,
                     |ui| {
-                        winui::AppNotification::new(
+                        let resp = winui::AppNotification::new(
                             "Information",
                             "Notification with application logo and custom audio.",
                         )
                         .show(ui);
+                        if resp.send_clicked {
+                            self.toast_until = ui.input(|i| i.time) + 2.6;
+                        }
                     },
                     |ui| {
                         ui.label("Logo URI");
@@ -9661,7 +9920,10 @@ if let Some(index) = list.show(ui).invoked {
                         4 => "Operation progress notification with live value updates.",
                         _ => "A basic Windows application notification.",
                     };
-                    winui::AppNotification::new(title, message).show(ui);
+                    let resp = winui::AppNotification::new(title, message).show(ui);
+                    if resp.send_clicked {
+                        self.toast_until = ui.input(|i| i.time) + 2.6;
+                    }
                     if index == 2 {
                         ui.add(
                             egui::Image::new(&self.treetops_texture)
@@ -9694,21 +9956,28 @@ if let Some(index) = list.show(ui).invoked {
 
     fn show_semantic_zoom_page(&mut self, ui: &mut egui::Ui) {
         GalleryExample::new("A simple SemanticZoom").show(ui, |ui| {
-            ui.add(winui::SemanticZoom::new(&mut self.semantic_zoomed_out));
-            if self.semantic_zoomed_out {
-                for group in ["A-D", "E-H", "I-L", "M-P", "Q-Z"] {
-                    ui.add_sized([120.0, 56.0], FluentButton::new(group));
-                }
-            } else {
-                let items = Self::grid_view_items();
-                winui::ItemsView::new(&mut self.collection_selected, &items)
-                    .tile_size(vec2(180.0, 90.0))
-                    .show(ui);
-            }
+            let items = Self::grid_view_items();
+            let selected = &mut self.collection_selected;
+            winui::SemanticZoom::new(&mut self.semantic_zoomed_out).show(
+                ui,
+                |ui| {
+                    winui::ItemsView::new(selected, &items)
+                        .tile_size(vec2(180.0, 90.0))
+                        .show(ui)
+                },
+                |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for group in ["A-D", "E-H", "I-L", "M-P", "Q-Z"] {
+                            ui.add_sized([120.0, 56.0], FluentButton::new(group));
+                        }
+                    })
+                    .response
+                },
+            );
         });
         GallerySourceExpander::new(
             "semantic_zoom_source",
-            "SemanticZoom::new(&mut zoomed_out) plus detailed and grouped presenters",
+            "SemanticZoom::new(&mut zoomed_out).show(ui, detailed_view, grouped_view)",
         )
         .show(ui);
     }
@@ -9858,9 +10127,12 @@ if let Some(index) = list.show(ui).invoked {
 
     fn show_text_box_page(&mut self, ui: &mut egui::Ui) {
         GalleryExample::new("A simple TextBox.").show(ui, |ui| {
-            ui.add_sized([280.0, 32.0], fluent_text_edit(&mut self.input));
+            let resp = winui::text_box(ui, &mut self.input, 280.0);
+            if resp.changed() {
+                ui.ctx().request_repaint();
+            }
         });
-        GallerySourceExpander::new("text_box_simple_source", "fluent_text_edit(&mut text)")
+        GallerySourceExpander::new("text_box_simple_source", "fluent_egui::winui::text_box(ui, &mut text, 280.0)")
             .show(ui);
         ui.add_space(12.0);
 
@@ -10206,11 +10478,27 @@ if let Some(index) = list.show(ui).invoked {
         InfoBar::new(
             "Picker location and view",
             format!(
-                "Suggested start settings apply on first use; current status: {}.",
-                platform.label()
+                "Suggested start settings apply on first use; current status: {} (is_available: {}).",
+                platform.label(),
+                platform.is_available()
             ),
         )
+        .kind(if platform.is_available() {
+            InfoBarKind::Success
+        } else {
+            InfoBarKind::Informational
+        })
         .show(ui);
+        ui.add_space(12.0);
+
+        let toolbar_resp = winui::StoragePickers::new()
+            .open_request(winui::StoragePickerRequest::open_file().file_filter("All Files (*)"))
+            .save_request(winui::StoragePickerRequest::save_file().suggested_file_name("document.txt"))
+            .folder_request(winui::StoragePickerRequest::pick_folder())
+            .show(ui);
+        if let Some(req) = toolbar_resp.active_request {
+            ui.label(format!("StoragePickers toolbar triggered: {:?}", req.kind));
+        }
         ui.add_space(18.0);
 
         let state = &mut self.storage_pickers;
@@ -10219,12 +10507,23 @@ if let Some(index) = list.show(ui).invoked {
         let mut single_location = state.single_location;
         let mut single_view = state.single_view;
         let mut single_output = state.single_output.clone();
+        let ex_single_file_type = single_file_type;
+        let ex_single_commit_text = single_commit_text.clone();
+        let ex_single_location = single_location;
+        let ex_single_view = single_view;
         GalleryExample::new("Pick single file").show_with_options(
             ui,
             |ui| {
                 if ui.add(FluentButton::new("Pick a single file")).clicked() {
-                    single_output =
-                        "No file selected (host picker adapter is not connected).".into();
+                    let req = winui::StoragePickerRequest::open_file()
+                        .file_filter(FILE_TYPES.get(ex_single_file_type).copied().unwrap_or("All Files (*)"))
+                        .commit_button_text(&ex_single_commit_text)
+                        .suggested_start_location(Self::location_from_index(ex_single_location))
+                        .view_mode(Self::view_mode_from_index(ex_single_view));
+                    single_output = format!(
+                        "Dispatched StoragePickerRequest::{:?} (filter={:?}, commit='{}', loc={:?}, mode={:?})",
+                        req.kind, req.file_filters, req.commit_button_text, req.suggested_start_location, req.view_mode
+                    );
                 }
                 ui.add_space(8.0);
                 ui.label(&single_output);
@@ -10271,12 +10570,23 @@ if let Some(index) = list.show(ui).invoked {
         let mut multiple_location = state.multiple_location;
         let mut multiple_view = state.multiple_view;
         let mut multiple_output = state.multiple_output.clone();
+        let ex_multiple_file_type = multiple_file_type;
+        let ex_multiple_commit_text = multiple_commit_text.clone();
+        let ex_multiple_location = multiple_location;
+        let ex_multiple_view = multiple_view;
         GalleryExample::new("Pick multiple files").show_with_options(
             ui,
             |ui| {
                 if ui.add(FluentButton::new("Pick multiple files")).clicked() {
-                    multiple_output =
-                        "No files selected (host picker adapter is not connected).".into();
+                    let req = winui::StoragePickerRequest::open_files()
+                        .file_filter(FILE_TYPES.get(ex_multiple_file_type).copied().unwrap_or("All Files (*)"))
+                        .commit_button_text(&ex_multiple_commit_text)
+                        .suggested_start_location(Self::location_from_index(ex_multiple_location))
+                        .view_mode(Self::view_mode_from_index(ex_multiple_view));
+                    multiple_output = format!(
+                        "Dispatched StoragePickerRequest::{:?} (filter={:?}, commit='{}', loc={:?}, mode={:?})",
+                        req.kind, req.file_filters, req.commit_button_text, req.suggested_start_location, req.view_mode
+                    );
                 }
                 ui.add_space(8.0);
                 ui.label(&multiple_output);
@@ -10328,6 +10638,14 @@ if let Some(index) = list.show(ui).invoked {
         let mut save_location = state.save_location;
         let mut save_folder = state.save_folder.clone();
         let mut save_output = state.save_output.clone();
+        let ex_save_name = save_name.clone();
+        let ex_save_commit_text = save_commit_text.clone();
+        let ex_save_location = save_location;
+        let ex_save_extension = save_extension;
+        let ex_save_folder = save_folder.clone();
+        let ex_save_txt = save_txt;
+        let ex_save_json = save_json;
+        let ex_save_xml = save_xml;
         GalleryExample::new("Save file").show_with_options(
             ui,
             |ui| {
@@ -10338,8 +10656,25 @@ if let Some(index) = list.show(ui).invoked {
                 );
                 ui.add_space(8.0);
                 if ui.add(FluentButton::new("Save a file")).clicked() {
-                    save_output =
-                        "File save canceled (host picker adapter is not connected).".into();
+                    let mut req = winui::StoragePickerRequest::save_file()
+                        .commit_button_text(&ex_save_commit_text)
+                        .suggested_start_location(Self::location_from_index(ex_save_location));
+                    if let Some(ext) = EXTENSIONS.get(ex_save_extension) {
+                        req = req.default_extension(*ext);
+                    }
+                    if !ex_save_name.is_empty() {
+                        req = req.suggested_file_name(&ex_save_name);
+                    }
+                    if !ex_save_folder.is_empty() {
+                        req = req.suggested_folder(&ex_save_folder);
+                    }
+                    if ex_save_txt { req = req.file_filter("Text Files (*.txt)"); }
+                    if ex_save_json { req = req.file_filter("JSON Files (*.json)"); }
+                    if ex_save_xml { req = req.file_filter("XML Files (*.xml)"); }
+                    save_output = format!(
+                        "Dispatched StoragePickerRequest::{:?} (name={:?}, ext={:?}, folder={:?}, filters={:?})",
+                        req.kind, req.suggested_file_name, req.default_extension, req.suggested_folder, req.file_filters
+                    );
                 }
                 ui.add_space(8.0);
                 ui.label(&save_output);
@@ -10389,12 +10724,21 @@ if let Some(index) = list.show(ui).invoked {
         let mut folder_location = state.folder_location;
         let mut folder_view = state.folder_view;
         let mut folder_output = state.folder_output.clone();
+        let ex_folder_commit_text = folder_commit_text.clone();
+        let ex_folder_location = folder_location;
+        let ex_folder_view = folder_view;
         GalleryExample::new("Pick folder").show_with_options(
             ui,
             |ui| {
                 if ui.add(FluentButton::new("Pick a folder")).clicked() {
-                    folder_output =
-                        "No folder selected (host picker adapter is not connected).".into();
+                    let req = winui::StoragePickerRequest::pick_folder()
+                        .commit_button_text(&ex_folder_commit_text)
+                        .suggested_start_location(Self::location_from_index(ex_folder_location))
+                        .view_mode(Self::view_mode_from_index(ex_folder_view));
+                    folder_output = format!(
+                        "Dispatched StoragePickerRequest::{:?} (commit='{}', loc={:?}, mode={:?})",
+                        req.kind, req.commit_button_text, req.suggested_start_location, req.view_mode
+                    );
                 }
                 ui.add_space(8.0);
                 ui.label(&folder_output);
@@ -10497,21 +10841,35 @@ if let Some(index) = list.show(ui).invoked {
             ui.add_space(8.0);
             ui.label("One option is to place Buttons underneath each other, allowing more space to grow horizontally:");
             ui.add_space(8.0);
-            FluentContentButton::new(vec2(ui.available_width(), 38.0), "Long button content")
-                .show(ui, |ui| ui.label("This is some text that is too long and will get cut off"));
+            if FluentContentButton::new(vec2(ui.available_width(), 38.0), "Long button content")
+                .show(ui, |ui| ui.label("This is some text that is too long and will get cut off"))
+                .response
+                .clicked()
+            {
+                output = "You clicked: Long button content".into();
+            }
             ui.add_space(5.0);
-            FluentContentButton::new(vec2(ui.available_width(), 38.0), "Long button content")
-                .show(ui, |ui| ui.label("This is another text that would result in being cut off"));
+            if FluentContentButton::new(vec2(ui.available_width(), 38.0), "Long button content")
+                .show(ui, |ui| ui.label("This is another text that would result in being cut off"))
+                .response
+                .clicked()
+            {
+                output = "You clicked: Long button content 2".into();
+            }
             ui.add_space(8.0);
             ui.label("Another option is to explicitly wrap the Button's content");
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                FluentContentButton::new(vec2(240.0, 72.0), "Wrapped button content").show(ui, |ui| {
+                if FluentContentButton::new(vec2(240.0, 72.0), "Wrapped button content").show(ui, |ui| {
                     ui.add(egui::Label::new("This is some text that is too long and will get cut off without wrapping").wrap());
-                });
-                FluentContentButton::new(vec2(240.0, 72.0), "Wrapped button content").show(ui, |ui| {
+                }).response.clicked() {
+                    output = "You clicked: Wrapped button content".into();
+                }
+                if FluentContentButton::new(vec2(240.0, 72.0), "Wrapped button content").show(ui, |ui| {
                     ui.add(egui::Label::new("This is another text that would result in being cut off without wrapping").wrap());
-                });
+                }).response.clicked() {
+                    output = "You clicked: Wrapped button content 2".into();
+                }
             });
         });
         GallerySourceExpander::new(
@@ -10579,9 +10937,13 @@ if let Some(index) = list.show(ui).invoked {
                     });
                 }
                 "TitleBar" | "AppWindowTitleBar" => {
-                    winui::TitleBar::new("WinUI for egui")
+                    let tb_resp = winui::TitleBar::new("WinUI for egui")
                         .subtitle("Custom client-area title bar")
+                        .back_button_visible(true)
                         .show(ui, |ui| ui.add(IconButton::new(FluentIcon::Close)));
+                    if tb_resp.back_clicked {
+                        self.selected_control = 0;
+                    }
                 }
                 "StandardUICommand" => {
                     ui.horizontal(|ui| {
@@ -10605,7 +10967,7 @@ if let Some(index) = list.show(ui).invoked {
                     });
                 }
                 "MenuFlyout" => {
-                    winui::MenuFlyout::new(
+                    let resp = winui::MenuFlyout::new(
                         "Open menu",
                         vec![
                             winui::MenuItem::new("New").icon(FluentIcon::Add),
@@ -10617,6 +10979,9 @@ if let Some(index) = list.show(ui).invoked {
                         ],
                     )
                     .show(ui);
+                    if let Some(index) = resp.selected {
+                        self.button_output = format!("Catalog menu item {index} selected");
+                    }
                 }
                 "MenuBar" => {
                     let menus = [
@@ -10644,12 +11009,15 @@ if let Some(index) = list.show(ui).invoked {
                     winui::MenuBar::new(&menus).show(ui);
                 }
                 "SplitButton" => {
-                    winui::SplitButton::new("Save")
+                    let split_resp = winui::SplitButton::new("Save")
                         .icon(FluentIcon::Save)
                         .show(ui, |ui| {
                             combo_option(ui, "Save as", false);
                             combo_option(ui, "Save a copy", false);
                         });
+                    if split_resp.response.clicked() {
+                        self.toast_until = ui.input(|i| i.time) + 2.0;
+                    }
                 }
                 "SplitView" => {
                     ui.add(ToggleSwitch::new(&mut self.split_pane_open).label("Pane"));
@@ -10688,9 +11056,21 @@ if let Some(index) = list.show(ui).invoked {
                 }
                 "RadioButton" => {
                     ui.vertical(|ui| {
-                        ui.radio_value(&mut self.radio_value, 0, "First choice");
-                        ui.radio_value(&mut self.radio_value, 1, "Second choice");
-                        ui.radio_value(&mut self.radio_value, 2, "Third choice");
+                        ui.add(FluentRadioButton::new(
+                            &mut self.radio_value,
+                            0,
+                            "First choice",
+                        ));
+                        ui.add(FluentRadioButton::new(
+                            &mut self.radio_value,
+                            1,
+                            "Second choice",
+                        ));
+                        ui.add(FluentRadioButton::new(
+                            &mut self.radio_value,
+                            2,
+                            "Third choice",
+                        ));
                     });
                 }
                 "Popup" => {
@@ -10788,7 +11168,10 @@ if let Some(index) = list.show(ui).invoked {
                         });
                 }
                 "CheckBox" => {
-                    ui.checkbox(&mut self.check_value, "Remember my choice");
+                    ui.add(FluentCheckBox::new(
+                        &mut self.check_value,
+                        "Remember my choice",
+                    ));
                 }
                 "RichEditBox" => {
                     ui.add(
@@ -10864,7 +11247,11 @@ if let Some(index) = list.show(ui).invoked {
                     ui.add(winui::BadgeNotificationManager::new(5));
                 }
                 "Clipboard" => {
-                    winui::ClipboardControl::new(&mut self.clipboard_text).show(ui);
+                    let resp = winui::ClipboardControl::new(&mut self.clipboard_text).show(ui);
+                    if resp.copy_clicked {
+                        ui.ctx().copy_text(self.clipboard_text.clone());
+                        self.toast_until = ui.input(|input| input.time) + 2.0;
+                    }
                 }
                 "TeachingTip" => {
                     if ui.add(FluentButton::new("Show teaching tip")).clicked() {
@@ -11174,20 +11561,23 @@ if let Some(index) = list.show(ui).invoked {
                 }
                 "RelativePanel" => {
                     winui::RelativePanel::new(vec2(460.0, 180.0)).show(ui, |panel| {
-                        panel.put(
-                            vec2(8.0, 8.0),
+                        let top_left = panel.align_top_left(
                             vec2(112.0, 32.0),
                             FluentButton::new("Top left"),
                         );
-                        panel.put(
-                            vec2(170.0, 72.0),
+                        let _center = panel.center_in_panel(
                             vec2(112.0, 32.0),
                             AccentButton::new("Centered"),
                         );
-                        panel.put(
-                            vec2(338.0, 136.0),
+                        let _bottom_right = panel.align_bottom_right(
                             vec2(112.0, 32.0),
                             FluentButton::new("Bottom right"),
+                        );
+                        let _next_to_tl = panel.right_of(
+                            &top_left,
+                            8.0,
+                            vec2(112.0, 32.0),
+                            FluentButton::new("Right of"),
                         );
                     });
                 }
@@ -11202,7 +11592,9 @@ if let Some(index) = list.show(ui).invoked {
                             theme,
                             format!("Repeated item {index}"),
                             "Virtualization-friendly immediate item",
-                            |_| {},
+                            |ui| {
+                                let _ = ui.button(format!("Action {index}"));
+                            },
                         );
                     });
                 }
@@ -11310,7 +11702,13 @@ if let Some(index) = list.show(ui).invoked {
                     );
                 }
                 "AppWindow" => {
-                    winui::AppWindow::new().show(ui);
+                    let win_resp = winui::AppWindow::new().show(ui);
+                    if win_resp.new_window_clicked {
+                        self.multiple_window_visible = true;
+                    }
+                    if win_resp.compact_overlay_clicked {
+                        self.compact_mode = !self.compact_mode;
+                    }
                 }
                 "AppBarButton" => {
                     ui.horizontal(|ui| {
@@ -11333,8 +11731,11 @@ if let Some(index) = list.show(ui).invoked {
                     ));
                 }
                 "AppNotification" => {
-                    winui::AppNotification::new("Download complete", "The file is ready to open.")
+                    let notif = winui::AppNotification::new("Download complete", "The file is ready to open.")
                         .show(ui);
+                    if notif.send_clicked {
+                        self.toast_until = ui.input(|i| i.time) + 2.0;
+                    }
                 }
                 "SemanticZoom" => {
                     ui.add(winui::SemanticZoom::new(&mut self.semantic_zoomed_out));
@@ -11392,13 +11793,16 @@ if let Some(index) = list.show(ui).invoked {
                     });
                 }
                 "AutoSuggestBox" => {
-                    AutoSuggestBox::new(
+                    let auto_resp = AutoSuggestBox::new(
                         &mut self.suggest_text,
                         CONTROL_CATALOG.iter().map(|entry| entry.title),
                     )
                     .hint_text("Search a control")
                     .width(420.0)
                     .show(ui);
+                    if let Some(chosen) = auto_resp.chosen {
+                        self.suggest_text = chosen;
+                    }
                 }
                 "ComboBox" => {
                     fluent_combo_box(
@@ -12427,7 +12831,6 @@ if let Some(index) = list.show(ui).invoked {
                         } else {
                             FluentTheme::Light
                         };
-                        self.accent_index = 0;
                         self.apply_theme(ui.ctx(), frame);
                     }
                 },
@@ -12524,7 +12927,6 @@ if let Some(index) = list.show(ui).invoked {
         .status_message(&self.button_output)
         .show(ui);
         if response.theme_changed {
-            self.accent_index = 0;
             self.apply_theme(ui.ctx(), frame);
         }
         if response.clear_recents {

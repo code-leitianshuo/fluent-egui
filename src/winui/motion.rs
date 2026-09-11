@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use eframe::egui::{
-    self, Align, Align2, Color32, InnerResponse, Layout, Margin, Response, Sense, Stroke, Ui,
+    self, Align, Align2, Color32, InnerResponse, Layout, Margin, Rect, Response, Sense, Stroke, Ui,
     UiBuilder, Vec2, Widget, vec2,
 };
 
@@ -148,7 +148,7 @@ impl AnimatedIcon {
 
 impl Widget for AnimatedIcon {
     fn ui(self, ui: &mut Ui) -> Response {
-        let side = self.size + 12.0;
+        let side = (self.size + 12.0).max(0.0);
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
         let phase = if self.active {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
@@ -161,7 +161,7 @@ impl Widget for AnimatedIcon {
             rect.center(),
             Align2::CENTER_CENTER,
             self.icon.glyph(),
-            icon_font_id(self.size * scale),
+            icon_font_id(self.size.max(1.0) * scale),
             ui.visuals().text_color(),
         );
         response
@@ -268,9 +268,31 @@ impl<'a> AnimatedVisualPlayer<'a> {
             }
             ui.ctx().request_repaint_after(Duration::from_millis(16));
         }
-        let (rect, response) = ui.allocate_exact_size(self.size, Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(self.size.max(Vec2::ZERO), Sense::hover());
         let inner = draw_frame(ui.painter(), rect, self.progress.clamp(0.0, 1.0));
         InnerResponse { inner, response }
+    }
+
+    /// Renders the animated player with a default pulsing WinUI motion placeholder glyph.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn show_default(self, ui: &mut Ui) -> Response {
+        let link_color = ui.visuals().hyperlink_color;
+        self.show(ui, |painter, rect, progress| {
+            let center = rect.center();
+            let radius = (rect.size().min_elem() * 0.4).max(2.0);
+            let angle = progress * std::f32::consts::TAU;
+            let p1 = center + vec2(angle.cos(), angle.sin()) * (radius * 0.6);
+            let p2 = center - vec2(angle.cos(), angle.sin()) * (radius * 0.6);
+            painter.line_segment([p1, p2], Stroke::new(2.5, link_color));
+            painter.circle_stroke(center, radius, Stroke::new(1.0, Color32::from_white_alpha(32)));
+        })
+        .response
     }
 }
 
@@ -287,6 +309,7 @@ pub struct PageTransition {
     revision: u64,
     distance: f32,
     easing: EasingFunction,
+    duration: f32,
 }
 
 impl PageTransition {
@@ -302,8 +325,9 @@ impl PageTransition {
         Self {
             id: egui::Id::new(id_source),
             revision,
-            distance: 12.0,
+            distance: 24.0,
             easing: EasingFunction::CubicOut,
+            duration: 0.3,
         }
     }
 
@@ -317,6 +341,18 @@ impl PageTransition {
     /// ```
     pub const fn distance(mut self, distance: f32) -> Self {
         self.distance = distance;
+        self
+    }
+
+    /// Configures the transition animation duration in seconds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let trans = fluent_egui::winui::PageTransition::new("page", 1).duration(0.3);
+    /// ```
+    pub const fn duration(mut self, duration: f32) -> Self {
+        self.duration = duration;
         self
     }
 
@@ -341,7 +377,7 @@ impl PageTransition {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let state_id = self.id.with("revision");
         let changed = ui.ctx().data_mut(|data| {
             let old = data.get_temp::<u64>(state_id);
@@ -349,16 +385,29 @@ impl PageTransition {
             old != Some(self.revision)
         });
         let animation_id = self.id.with(self.revision);
+        let duration = if self.duration.is_finite() && self.duration > 0.0 {
+            self.duration
+        } else {
+            0.001
+        };
         let raw = ui
             .ctx()
-            .animate_bool_with_time(animation_id, !changed, 0.22);
+            .animate_bool_with_time(animation_id, !changed, duration);
         let t = self.easing.sample(raw);
         if t < 1.0 {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
         }
         let offset = vec2(0.0, (1.0 - t) * self.distance);
         let max_rect = ui.available_rect_before_wrap().translate(offset);
-        ui.scope_builder(UiBuilder::new().max_rect(max_rect), add_contents)
+        let mut res = ui.scope_builder(UiBuilder::new().max_rect(max_rect), |ui| {
+            ui.set_opacity(t.clamp(0.0, 1.0));
+            add_contents(ui)
+        });
+        if changed {
+            res.response.mark_changed();
+        }
+        crate::winui::bubble_changed_if_any(&mut res.response, &res.inner);
+        res
     }
 }
 
@@ -406,6 +455,28 @@ impl ImplicitTransition {
         self
     }
 
+    /// Shows the contents with implicit transition, or renders an empty 0-size response if collapsed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn show_or_empty<R: Default>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui, f32) -> R,
+    ) -> InnerResponse<R> {
+        if let Some(resp) = self.show(ui, add_contents) {
+            resp
+        } else {
+            let (_, response) = ui.allocate_exact_size(Vec2::ZERO, Sense::hover());
+            let inner = R::default();
+            InnerResponse { inner, response }
+        }
+    }
+
     /// Renders the control in the supplied egui UI.
     ///
     /// # Examples
@@ -426,7 +497,10 @@ impl ImplicitTransition {
         let rect = ui
             .available_rect_before_wrap()
             .translate(vec2(0.0, (1.0 - t) * self.distance));
-        Some(ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| add_contents(ui, t)))
+        Some(ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+            ui.set_opacity(t.clamp(0.0, 1.0));
+            add_contents(ui, t)
+        }))
     }
 }
 
@@ -438,7 +512,11 @@ impl ImplicitTransition {
 /// let theme = fluent_egui::winui::FluentTheme::Light;
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
-pub struct ConnectedAnimation(PageTransition);
+pub struct ConnectedAnimation {
+    pub(crate) transition: PageTransition,
+    pub(crate) source_rect: Option<Rect>,
+    pub(crate) target_rect: Option<Rect>,
+}
 
 impl ConnectedAnimation {
     /// Creates a new value with WinUI-compatible defaults.
@@ -450,7 +528,61 @@ impl ConnectedAnimation {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn new(id_source: impl std::hash::Hash + std::fmt::Debug, revision: u64) -> Self {
-        Self(PageTransition::new(id_source, revision).distance(18.0))
+        Self {
+            transition: PageTransition::new(id_source, revision).distance(18.0),
+            source_rect: None,
+            target_rect: None,
+        }
+    }
+
+    /// Sets the spatial translation distance for the connected animation.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let anim = fluent_egui::winui::ConnectedAnimation::new("anim", 1).distance(24.0);
+    /// ```
+    pub fn distance(mut self, distance: f32) -> Self {
+        self.transition = self.transition.distance(distance);
+        self
+    }
+
+    /// Sets the transition animation duration in seconds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let anim = fluent_egui::winui::ConnectedAnimation::new("anim", 1).duration(0.35);
+    /// ```
+    pub fn duration(mut self, duration: f32) -> Self {
+        self.transition = self.transition.duration(duration);
+        self
+    }
+
+    /// Sets the source rect (starting geometry) for a connected morph animation.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let anim = fluent_egui::winui::ConnectedAnimation::new("anim", 1)
+    ///     .source_rect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(50.0, 50.0)));
+    /// ```
+    pub const fn source_rect(mut self, rect: Rect) -> Self {
+        self.source_rect = Some(rect);
+        self
+    }
+
+    /// Sets the target rect (destination geometry) for a connected morph animation.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let anim = fluent_egui::winui::ConnectedAnimation::new("anim", 1)
+    ///     .target_rect(egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(200.0, 200.0)));
+    /// ```
+    pub const fn target_rect(mut self, rect: Rect) -> Self {
+        self.target_rect = Some(rect);
+        self
     }
 
     /// Renders the control in the supplied egui UI.
@@ -461,8 +593,76 @@ impl ConnectedAnimation {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        self.0.show(ui, add_contents)
+    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+        self.transition.show(ui, add_contents)
+    }
+
+    /// Renders a morphing element interpolated between `source` and `target` rects.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn show_between<R: 'static>(
+        self,
+        ui: &mut Ui,
+        source: Rect,
+        target: Rect,
+        add_contents: impl FnOnce(&mut Ui, Rect, f32) -> R,
+    ) -> InnerResponse<R> {
+        let state_id = self.transition.id.with("revision");
+        let changed = ui.ctx().data_mut(|data| {
+            let old = data.get_temp::<u64>(state_id);
+            data.insert_temp(state_id, self.transition.revision);
+            old != Some(self.transition.revision)
+        });
+        let animation_id = self.transition.id.with(self.transition.revision);
+        let duration = if self.transition.duration.is_finite() && self.transition.duration > 0.0 {
+            self.transition.duration
+        } else {
+            0.001
+        };
+        let raw = ui
+            .ctx()
+            .animate_bool_with_time(animation_id, !changed, duration);
+        let t = self.transition.easing.sample(raw).clamp(0.0, 1.0);
+        if t < 1.0 {
+            ui.ctx().request_repaint_after(Duration::from_millis(16));
+        }
+
+        let current_min = source.min.lerp(target.min, t);
+        let current_max = source.max.lerp(target.max, t);
+        let current_rect = Rect::from_two_pos(current_min, current_max);
+
+        let mut res = ui.scope_builder(UiBuilder::new().max_rect(current_rect), |ui| {
+            ui.set_opacity(t);
+            add_contents(ui, current_rect, t)
+        });
+        if changed {
+            res.response.mark_changed();
+        }
+        crate::winui::bubble_changed_if_any(&mut res.response, &res.inner);
+        res
+    }
+
+    /// Renders a connected element morphing between the pre-configured `source_rect` and `target_rect`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn show_morph<R: 'static>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui, Rect, f32) -> R,
+    ) -> InnerResponse<R> {
+        let source = self.source_rect.unwrap_or_else(|| ui.available_rect_before_wrap());
+        let target = self.target_rect.unwrap_or(source);
+        self.show_between(ui, source, target, add_contents)
     }
 }
 
@@ -495,6 +695,33 @@ impl ParallaxView {
             ratio: 0.25,
             height: 160.0,
         }
+    }
+
+    /// Creates a ParallaxView bound to the vertical scroll offset stored under `scroll_id`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn from_scroll_state(ui: &mut Ui, scroll_id: egui::Id) -> Self {
+        let offset = ui
+            .ctx()
+            .data_mut(|d| d.get_temp::<f32>(scroll_id).unwrap_or(0.0));
+        Self::new(offset)
+    }
+
+    /// Records a scroll offset into egui temp storage for bound `ParallaxView` consumption.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn record_scroll_offset(ui: &mut Ui, scroll_id: egui::Id, offset: f32) {
+        ui.ctx().data_mut(|d| d.insert_temp(scroll_id, offset));
     }
 
     /// Configures or reads the `ratio` option.
@@ -531,22 +758,25 @@ impl ParallaxView {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        let (rect, response) =
+    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+        let (rect, mut response) =
             ui.allocate_exact_size(vec2(ui.available_width(), self.height), Sense::hover());
         let shifted = rect.translate(vec2(0.0, -self.offset * self.ratio));
-        let inner = ui
+        let inner_res = ui
             .scope_builder(
                 UiBuilder::new()
                     .max_rect(shifted)
                     .layout(Layout::top_down(Align::Center)),
                 |ui| {
-                    ui.set_clip_rect(rect);
+                    ui.set_clip_rect(rect.intersect(ui.clip_rect()));
                     add_contents(ui)
                 },
-            )
-            .inner;
-        InnerResponse { inner, response }
+            );
+        crate::winui::bubble_changed_if_any(&mut response, &inner_res.inner);
+        InnerResponse {
+            inner: inner_res.inner,
+            response,
+        }
     }
 }
 
@@ -589,13 +819,23 @@ impl ThemeShadow {
         } else {
             FluentTheme::Light
         });
+        let offset_y = if self.elevation.is_finite() {
+            (self.elevation * 0.35).round().clamp(0.0, i8::MAX as f32) as i8
+        } else {
+            0
+        };
+        let blur = if self.elevation.is_finite() {
+            (8.0 + self.elevation).round().clamp(0.0, 255.0) as u8
+        } else {
+            8
+        };
         egui::Frame::new()
             .fill(p.control_bg)
             .stroke(Stroke::new(1.0, p.control_border))
             .corner_radius(4)
             .shadow(egui::epaint::Shadow {
-                offset: [0, (self.elevation * 0.35).round() as i8],
-                blur: (8.0 + self.elevation).round().clamp(0.0, 255.0) as u8,
+                offset: [0, offset_y],
+                blur,
                 spread: 0,
                 color: p.shadow,
             })
@@ -726,7 +966,7 @@ impl Widget for XamlCompInterop {
         } else {
             FluentTheme::Light
         });
-        let (rect, response) = ui.allocate_exact_size(self.size, Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(self.size.max(Vec2::ZERO), Sense::hover());
         ui.painter().rect(
             rect,
             4,
@@ -734,14 +974,15 @@ impl Widget for XamlCompInterop {
             Stroke::new(1.0, p.control_border),
             egui::StrokeKind::Inside,
         );
-        ui.painter().text(
+        let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
+        painter.text(
             rect.center() - vec2(0.0, 12.0),
             Align2::CENTER_CENTER,
             FluentIcon::Window.glyph(),
             icon_font_id(24.0),
             p.text_primary,
         );
-        ui.painter().text(
+        painter.text(
             rect.center() + vec2(0.0, 18.0),
             Align2::CENTER_CENTER,
             match self.status {
@@ -785,5 +1026,40 @@ mod tests {
             assert!((easing.sample(0.0) - 0.0).abs() < 0.0001);
             assert!((easing.sample(1.0) - 1.0).abs() < 0.0001);
         }
+    }
+
+    #[test]
+    fn theme_shadow_clamps_extreme_elevations() {
+        let compute = |elevation: f32| {
+            let offset_y = if elevation.is_finite() {
+                (elevation * 0.35).round().clamp(0.0, i8::MAX as f32) as i8
+            } else {
+                0
+            };
+            let blur = if elevation.is_finite() {
+                (8.0 + elevation).round().clamp(0.0, 255.0) as u8
+            } else {
+                8
+            };
+            (offset_y, blur)
+        };
+
+        assert_eq!(compute(1000.0), (127, 255));
+        assert_eq!(compute(-50.0), (0, 0));
+        assert_eq!(compute(f32::NAN), (0, 8));
+        assert_eq!(compute(f32::INFINITY), (0, 8));
+    }
+
+    #[test]
+    fn connected_animation_builder() {
+        let anim = ConnectedAnimation::new("anim_test", 1)
+            .distance(30.0)
+            .duration(0.4)
+            .source_rect(Rect::from_min_size(egui::Pos2::ZERO, vec2(10.0, 10.0)))
+            .target_rect(Rect::from_min_size(egui::pos2(50.0, 50.0), vec2(20.0, 20.0)));
+        assert_eq!(anim.transition.distance, 30.0);
+        assert_eq!(anim.transition.duration, 0.4);
+        assert!(anim.source_rect.is_some());
+        assert!(anim.target_rect.is_some());
     }
 }

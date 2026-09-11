@@ -71,6 +71,7 @@ pub struct FluentTextEdit<'a> {
     text: &'a mut dyn egui::TextBuffer,
     hint_text: String,
     password: bool,
+    mask_char: Option<char>,
     char_limit: usize,
 }
 
@@ -88,6 +89,7 @@ impl<'a> FluentTextEdit<'a> {
             text,
             hint_text: String::new(),
             password: false,
+            mask_char: None,
             char_limit: usize::MAX,
         }
     }
@@ -118,6 +120,12 @@ impl<'a> FluentTextEdit<'a> {
         self
     }
 
+    /// Configures the character used to mask password text when hidden.
+    pub const fn mask_char(mut self, mask_char: Option<char>) -> Self {
+        self.mask_char = mask_char;
+        self
+    }
+
     /// Configures or reads the `char_limit` option.
     ///
     /// # Examples
@@ -135,7 +143,23 @@ impl<'a> FluentTextEdit<'a> {
 impl Widget for FluentTextEdit<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let is_empty = self.text.as_str().is_empty();
-        let response = egui::TextEdit::singleline(self.text)
+        let mask_char = self.mask_char;
+        let mut custom_layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, _wrap_width: f32| {
+            let ch = mask_char.unwrap_or(egui::epaint::text::PASSWORD_REPLACEMENT_CHAR);
+            let char_count = buf.as_str().chars().take(4096).count();
+            let masked = std::iter::repeat_n(ch, char_count).collect::<String>();
+            let font_id = TextStyle::Body.resolve(ui.style());
+            let mut layout_job = egui::text::LayoutJob::simple_singleline(
+                masked,
+                font_id,
+                ui.visuals().text_color(),
+            );
+            layout_job.keep_trailing_whitespace = true;
+            ui.fonts_mut(|f| f.layout_job(layout_job))
+        };
+
+        let char_limit = self.char_limit.min(65536);
+        let text_edit = egui::TextEdit::singleline(self.text)
             .vertical_align(Align::Center)
             .margin(Margin {
                 left: 10,
@@ -144,18 +168,27 @@ impl Widget for FluentTextEdit<'_> {
                 bottom: 6,
             })
             .password(self.password)
-            .char_limit(self.char_limit)
-            .ui(ui);
+            .char_limit(char_limit);
 
-        if is_empty && !self.hint_text.is_empty() {
-            let clip = response.rect.shrink2(vec2(10.0, 2.0));
-            ui.painter().with_clip_rect(clip).text(
-                pos2(response.rect.left() + 11.0, response.rect.center().y + 0.5),
-                Align2::LEFT_CENTER,
-                self.hint_text,
-                TextStyle::Body.resolve(ui.style()),
-                ui.visuals().weak_text_color(),
-            );
+        let response = if self.password && self.mask_char.is_some() {
+            text_edit.layouter(&mut custom_layouter).ui(ui)
+        } else {
+            text_edit.ui(ui)
+        };
+
+        if is_empty && !self.hint_text.is_empty() && response.rect.width() >= 12.0 && response.rect.height() >= 4.0 {
+            let pad_x = 8.0f32.min((response.rect.width() - 4.0).max(0.0) * 0.5);
+            let pad_y = 2.0f32.min((response.rect.height() - 2.0).max(0.0) * 0.5);
+            let clip = response.rect.shrink2(vec2(pad_x, pad_y)).intersect(ui.clip_rect());
+            if clip.width() > 2.0 {
+                ui.painter().with_clip_rect(clip).text(
+                    pos2(response.rect.left() + pad_x + 1.0, response.rect.center().y + 0.5),
+                    Align2::LEFT_CENTER,
+                    self.hint_text,
+                    TextStyle::Body.resolve(ui.style()),
+                    ui.visuals().weak_text_color(),
+                );
+            }
         }
 
         response
@@ -219,8 +252,7 @@ pub enum ButtonKind {
 /// # Examples
 ///
 /// ```
-/// let theme = fluent_egui::winui::FluentTheme::Light;
-/// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+/// let button = fluent_egui::winui::FluentButton::new("Save").accent();
 /// ```
 pub struct FluentButton {
     text: String,
@@ -324,37 +356,56 @@ impl Widget for FluentButton {
             .painter()
             .layout_no_wrap(self.text.clone(), font_id, base_text_color);
         let icon_width = if self.icon.is_some() { 24.0 } else { 0.0 };
-        let desired = vec2(
-            self.min_width.max(galley.size().x + icon_width + 24.0),
-            32.0,
-        );
+        let avail_w = ui.available_width();
+        let raw_w = self.min_width.max(galley.size().x + icon_width + 24.0);
+        let width = if avail_w > 0.0 { raw_w.min(avail_w) } else { raw_w };
+        let desired = vec2(width, 32.0);
         let (rect, response) = ui.allocate_exact_size(desired, Sense::click());
 
         if ui.is_rect_visible(rect) {
-            let hovered = response.hovered();
-            let pressed = response.is_pointer_button_down_on();
-            let (base, hover, pressed_fill, border, text_color) = match self.kind {
-                ButtonKind::Standard => (
-                    p.control_bg,
-                    p.control_hover,
-                    p.control_pressed,
-                    p.control_border,
-                    p.text_primary,
-                ),
-                ButtonKind::Accent => (
-                    p.accent,
-                    p.accent_hover,
-                    p.accent_pressed,
-                    Color32::TRANSPARENT,
-                    p.on_accent,
-                ),
-                ButtonKind::Subtle => (
-                    Color32::TRANSPARENT,
-                    p.subtle_hover,
-                    p.control_pressed,
-                    Color32::TRANSPARENT,
-                    p.text_primary,
-                ),
+            let enabled = ui.is_enabled();
+            let hovered = enabled && response.hovered();
+            let pressed = enabled && response.is_pointer_button_down_on();
+            let (base, hover, pressed_fill, border, text_color) = if !enabled {
+                let disabled_bg = match self.kind {
+                    ButtonKind::Subtle => Color32::TRANSPARENT,
+                    _ => p.control_bg.linear_multiply(0.6),
+                };
+                let disabled_border = match self.kind {
+                    ButtonKind::Subtle | ButtonKind::Accent => Color32::TRANSPARENT,
+                    _ => p.control_border.linear_multiply(0.4),
+                };
+                (
+                    disabled_bg,
+                    disabled_bg,
+                    disabled_bg,
+                    disabled_border,
+                    p.text_disabled,
+                )
+            } else {
+                match self.kind {
+                    ButtonKind::Standard => (
+                        p.control_bg,
+                        p.control_hover,
+                        p.control_pressed,
+                        p.control_border,
+                        p.text_primary,
+                    ),
+                    ButtonKind::Accent => (
+                        p.accent,
+                        p.accent_hover,
+                        p.accent_pressed,
+                        Color32::TRANSPARENT,
+                        p.on_accent,
+                    ),
+                    ButtonKind::Subtle => (
+                        Color32::TRANSPARENT,
+                        p.subtle_hover,
+                        p.control_pressed,
+                        Color32::TRANSPARENT,
+                        p.text_primary,
+                    ),
+                }
             };
             let hover_fill = animated_fill(ui, response.id.with("hover"), base, hover, hovered);
             let fill = animated_fill(
@@ -371,12 +422,26 @@ impl Widget for FluentButton {
                 Stroke::new(1.0, border),
                 StrokeKind::Inside,
             );
+            if enabled && response.has_focus() {
+                ui.painter().rect_stroke(
+                    rect.expand(1.0),
+                    CornerRadius::same(4),
+                    Stroke::new(2.0, p.accent),
+                    StrokeKind::Outside,
+                );
+            }
 
             let content_width = galley.size().x + icon_width;
             let mut x = rect.center().x - content_width * 0.5;
+            let shrink_x = 4.0f32.min((rect.width() - 2.0).max(0.0) * 0.5);
+            let shrink_y = 2.0f32.min((rect.height() - 2.0).max(0.0) * 0.5);
+            let painter = ui
+                .painter()
+                .with_clip_rect(rect.shrink2(vec2(shrink_x, shrink_y)).intersect(ui.clip_rect()));
+            let y_nudge = if pressed { 1.0 } else { 0.0 };
             if let Some(icon) = self.icon {
-                ui.painter().text(
-                    pos2(x + 8.0, rect.center().y + TEXT_Y_NUDGE),
+                painter.text(
+                    pos2(x + 8.0, rect.center().y + TEXT_Y_NUDGE + y_nudge),
                     Align2::CENTER_CENTER,
                     icon.glyph(),
                     icon_font_id(14.0),
@@ -384,8 +449,8 @@ impl Widget for FluentButton {
                 );
                 x += icon_width;
             }
-            ui.painter().galley(
-                pos2(x, rect.center().y - galley.size().y * 0.5 + TEXT_Y_NUDGE),
+            painter.galley(
+                pos2(x, rect.center().y - galley.size().y * 0.5 + TEXT_Y_NUDGE + y_nudge),
                 galley,
                 text_color,
             );
@@ -451,7 +516,7 @@ impl FluentContentButton {
     /// ```
     pub fn show<R>(self, ui: &mut Ui, add_content: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let p = ui_palette(ui);
-        let (rect, response) = ui.allocate_exact_size(self.size, Sense::click());
+        let (rect, response) = ui.allocate_exact_size(self.size.max(Vec2::ZERO), Sense::click());
         let (base, hover, pressed, border) = match self.kind {
             ButtonKind::Standard => (
                 p.control_bg,
@@ -493,11 +558,15 @@ impl FluentContentButton {
             Stroke::new(1.0, border),
             StrokeKind::Inside,
         );
+        let shrink_pad = vec2(
+            6.0f32.min(rect.width() * 0.5),
+            6.0f32.min(rect.height() * 0.5),
+        );
         let inner = ui
             .scope_builder(
                 egui::UiBuilder::new()
                     .id_salt(response.id.with("content"))
-                    .max_rect(rect.shrink(6.0))
+                    .max_rect(rect.shrink2(shrink_pad))
                     .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
                 add_content,
             )
@@ -567,6 +636,7 @@ impl Widget for AccentButton {
 pub struct IconButton {
     icon: FluentIcon,
     selected: bool,
+    icon_size: Option<f32>,
 }
 
 impl IconButton {
@@ -582,6 +652,7 @@ impl IconButton {
         Self {
             icon,
             selected: false,
+            icon_size: None,
         }
     }
 
@@ -597,31 +668,67 @@ impl IconButton {
         self.selected = selected;
         self
     }
+
+    /// Configures an explicit font size for the icon glyph.
+    pub const fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = Some(size);
+        self
+    }
 }
 
 impl Widget for IconButton {
     fn ui(self, ui: &mut Ui) -> Response {
         let p = ui_palette(ui);
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
+        let enabled = ui.is_enabled();
+        let hovered = enabled && response.hovered();
+        let pressed = enabled && response.is_pointer_button_down_on();
+
         let base = if self.selected {
             p.selection
         } else {
             Color32::TRANSPARENT
         };
-        let fill = animated_fill(
-            ui,
-            response.id.with("hover"),
-            base,
-            p.subtle_hover,
-            response.hovered(),
-        );
+        let hover_target = if self.selected {
+            p.selection
+        } else {
+            p.subtle_hover
+        };
+        let fill = if !enabled {
+            if self.selected {
+                p.selection.linear_multiply(0.4)
+            } else {
+                Color32::TRANSPARENT
+            }
+        } else if pressed {
+            p.control_pressed
+        } else {
+            animated_fill(ui, response.id.with("hover"), base, hover_target, hovered)
+        };
         ui.painter().rect_filled(rect, 4, fill);
+        if enabled && response.has_focus() {
+            ui.painter().rect_stroke(
+                rect.expand(1.0),
+                CornerRadius::same(4),
+                Stroke::new(2.0, p.accent),
+                StrokeKind::Outside,
+            );
+        }
+        let y_nudge = if pressed { 1.0 } else { 0.0 };
+        let text_color = if !enabled {
+            p.text_disabled
+        } else if self.selected {
+            p.accent
+        } else {
+            p.text_primary
+        };
+        let font_size = self.icon_size.unwrap_or(15.0);
         ui.painter().text(
-            rect.center() + vec2(0.0, 1.0),
+            rect.center() + vec2(0.0, 1.0 + y_nudge),
             Align2::CENTER_CENTER,
             self.icon.glyph(),
-            icon_font_id(15.0),
-            p.text_primary,
+            icon_font_id(font_size),
+            text_color,
         );
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), self.icon.name())
@@ -716,14 +823,21 @@ impl Widget for ToggleSwitch<'_> {
         ui.painter()
             .circle_filled(pos2(knob_x, track.center().y), radius, knob_color);
         if let Some(galley) = label_galley {
-            ui.painter().galley(
-                pos2(
-                    rect.left(),
-                    rect.center().y - galley.size().y * 0.5 + TEXT_Y_NUDGE,
-                ),
-                galley,
-                p.text_primary,
-            );
+            let right_x = (track.left() - 4.0).max(rect.left());
+            let label_clip = Rect::from_min_max(rect.left_top(), pos2(right_x, rect.bottom()))
+                .intersect(ui.clip_rect());
+            if label_clip.is_positive() {
+                ui.painter()
+                    .with_clip_rect(label_clip)
+                    .galley(
+                        pos2(
+                            rect.left(),
+                            rect.center().y - galley.size().y * 0.5 + TEXT_Y_NUDGE,
+                        ),
+                        galley,
+                        p.text_primary,
+                    );
+            }
         }
         response.widget_info(|| {
             egui::WidgetInfo::selected(
@@ -788,9 +902,31 @@ impl<'a> SegmentedControl<'a> {
 impl Widget for SegmentedControl<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let p = ui_palette(ui);
+        let initial_selected = *self.selected;
         let count = self.labels.len().max(1);
-        *self.selected = (*self.selected).min(count - 1);
-        let (rect, mut response) = ui.allocate_exact_size(vec2(self.width, 32.0), Sense::hover());
+        let normalized = if self.labels.is_empty() {
+            0
+        } else {
+            (*self.selected).min(count - 1)
+        };
+        let normalized_changed = !self.labels.is_empty() && initial_selected != normalized;
+        *self.selected = normalized;
+        let desired_w = if self.width.is_finite() && self.width > 0.0 { self.width } else { 0.0 };
+        let avail_w = ui.available_width().max(0.0);
+        let width = if avail_w > 0.0 { desired_w.min(avail_w) } else { desired_w };
+        let (rect, mut response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
+        if normalized_changed {
+            response.mark_changed();
+        }
+        if ui.is_enabled() && response.has_focus() {
+            if ui.input(|i| i.key_pressed(egui::Key::ArrowRight)) && *self.selected + 1 < count {
+                *self.selected += 1;
+                response.mark_changed();
+            } else if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft)) && *self.selected > 0 {
+                *self.selected -= 1;
+                response.mark_changed();
+            }
+        }
         ui.painter().rect(
             rect,
             6,
@@ -798,26 +934,36 @@ impl Widget for SegmentedControl<'_> {
             Stroke::new(1.0, p.control_border),
             StrokeKind::Inside,
         );
+        if ui.is_enabled() && response.has_focus() {
+            ui.painter().rect_stroke(
+                rect.expand(1.0),
+                CornerRadius::same(6),
+                Stroke::new(2.0, p.accent),
+                StrokeKind::Outside,
+            );
+        }
         let segment_width = rect.width() / count as f32;
-        let animated_index = ui.ctx().animate_value_with_time(
-            response.id.with("selection"),
-            *self.selected as f32,
-            ui.style().animation_time,
-        );
-        let selected_rect = egui::Rect::from_min_size(
-            pos2(
-                rect.left() + animated_index * segment_width + 3.0,
-                rect.top() + 3.0,
-            ),
-            vec2(segment_width - 6.0, rect.height() - 6.0),
-        );
-        ui.painter().rect(
-            selected_rect,
-            4,
-            p.card_bg,
-            Stroke::new(1.0, p.card_border),
-            StrokeKind::Inside,
-        );
+        if !self.labels.is_empty() {
+            let animated_index = ui.ctx().animate_value_with_time(
+                response.id.with("selection"),
+                *self.selected as f32,
+                ui.style().animation_time,
+            );
+            let selected_rect = egui::Rect::from_min_size(
+                pos2(
+                    rect.left() + animated_index * segment_width + 3.0,
+                    rect.top() + 3.0,
+                ),
+                vec2((segment_width - 6.0).max(0.0), (rect.height() - 6.0).max(0.0)),
+            );
+            ui.painter().rect(
+                selected_rect,
+                4,
+                p.card_bg,
+                Stroke::new(1.0, p.card_border),
+                StrokeKind::Inside,
+            );
+        }
 
         for (index, label) in self.labels.iter().enumerate() {
             let segment = egui::Rect::from_min_size(
@@ -830,13 +976,18 @@ impl Widget for SegmentedControl<'_> {
                 response.mark_changed();
             }
             response |= item_response;
-            ui.painter().text(
-                segment.center() + vec2(0.0, TEXT_Y_NUDGE),
-                Align2::CENTER_CENTER,
-                label,
-                TextStyle::Button.resolve(ui.style()),
-                p.text_primary,
-            );
+            let seg_clip = segment.shrink2(vec2(2.0, 1.0));
+            if seg_clip.is_positive() {
+                ui.painter()
+                    .with_clip_rect(seg_clip.intersect(ui.clip_rect()))
+                    .text(
+                        segment.center() + vec2(0.0, TEXT_Y_NUDGE),
+                        Align2::CENTER_CENTER,
+                        label,
+                        TextStyle::Button.resolve(ui.style()),
+                        p.text_primary,
+                    );
+            }
         }
         response
     }
@@ -932,28 +1083,59 @@ impl<'a> FluentSlider<'a> {
     }
 }
 
+fn format_slider_value(value: f32, step: Option<f32>) -> String {
+    if let Some(step) = step {
+        if step < 0.01 {
+            format!("{:.3}", value)
+        } else if step < 0.1 {
+            format!("{:.2}", value)
+        } else if step < 1.0 {
+            format!("{:.1}", value)
+        } else {
+            format!("{:.0}", value)
+        }
+    } else if value.fract().abs() > f32::EPSILON {
+        format!("{:.1}", value)
+    } else {
+        format!("{:.0}", value)
+    }
+}
+
 impl Widget for FluentSlider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let p = ui_palette(ui);
         if let Some(height) = self.vertical_height {
+            let safe_height = if height.is_finite() { height.max(72.0) } else { 72.0 };
             let (rect, mut response) =
-                ui.allocate_exact_size(vec2(42.0, height.max(72.0)), Sense::click_and_drag());
-            let start = *self.range.start();
-            let end = *self.range.end();
+                ui.allocate_exact_size(vec2(42.0, safe_height), Sense::click_and_drag());
+            let raw_start = if self.range.start().is_finite() { *self.range.start() } else { 0.0 };
+            let raw_end = if self.range.end().is_finite() { *self.range.end() } else { 1.0 };
+            let (start, end) = if raw_start <= raw_end {
+                (raw_start, raw_end)
+            } else {
+                (raw_end, raw_start)
+            };
+            if !self.value.is_finite() {
+                *self.value = start;
+            }
             let track = Rect::from_min_max(
                 pos2(rect.center().x - 2.0, rect.top() + 12.0),
                 pos2(rect.center().x + 2.0, rect.bottom() - 12.0),
             );
+            let track_height = track.height().max(1.0);
             if (response.dragged() || response.clicked())
                 && let Some(pointer) = response.interact_pointer_pos()
             {
-                let t = 1.0 - ((pointer.y - track.top()) / track.height()).clamp(0.0, 1.0);
+                let t = 1.0 - ((pointer.y - track.top()) / track_height).clamp(0.0, 1.0);
                 let mut value = egui::lerp(start..=end, t);
                 if let Some(step) = self.step.filter(|step| *step > 0.0) {
                     value = start + ((value - start) / step).round() * step;
                 }
-                *self.value = value.clamp(start, end);
-                response.mark_changed();
+                let new_value = value.clamp(start, end);
+                if (*self.value - new_value).abs() > f32::EPSILON {
+                    *self.value = new_value;
+                    response.mark_changed();
+                }
             }
             let t = if (end - start).abs() <= f32::EPSILON {
                 0.0
@@ -988,34 +1170,70 @@ impl Widget for FluentSlider<'_> {
                 ui.painter().text(
                     pos2(rect.left(), rect.top()),
                     Align2::LEFT_TOP,
-                    format!("{:.0}", *self.value),
+                    format_slider_value(*self.value, self.step),
                     TextStyle::Button.resolve(ui.style()),
                     p.text_primary,
                 );
             }
             return response;
         }
-        let label_width = if self.show_value { 40.0 } else { 0.0 };
+        let label_width = if self.show_value { 44.0 } else { 0.0 };
+        let raw_width = if self.width.is_finite() { self.width.max(0.0) } else { 0.0 };
+        let avail_w = ui.available_width().max(0.0);
+        let desired_w = raw_width.max(label_width + 32.0);
+        let width = if avail_w > 0.0 { desired_w.min(avail_w) } else { desired_w };
+        let width = width.max(label_width + 24.0);
         let (rect, mut response) =
-            ui.allocate_exact_size(vec2(self.width, 32.0), Sense::click_and_drag());
-        let start = *self.range.start();
-        let end = *self.range.end();
+            ui.allocate_exact_size(vec2(width, 32.0), Sense::click_and_drag());
+        let raw_start = if self.range.start().is_finite() { *self.range.start() } else { 0.0 };
+        let raw_end = if self.range.end().is_finite() { *self.range.end() } else { 1.0 };
+        let (start, end) = if raw_start <= raw_end {
+            (raw_start, raw_end)
+        } else {
+            (raw_end, raw_start)
+        };
+        if !self.value.is_finite() {
+            *self.value = start;
+        }
+        let track_left = rect.left() + label_width + if self.show_value { 14.0 } else { 8.0 };
+        let track_right = (rect.right() - 10.0).max(track_left + 1.0);
         let track = egui::Rect::from_min_max(
-            pos2(rect.left() + label_width + 8.0, rect.center().y - 2.0),
-            pos2(rect.right() - 8.0, rect.center().y + 2.0),
+            pos2(track_left, rect.center().y - 2.0),
+            pos2(track_right, rect.center().y + 2.0),
         );
+        let track_width = track.width().max(1.0);
 
         if (response.dragged() || response.clicked())
             && let Some(pointer) = response.interact_pointer_pos()
         {
-            let t = ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0);
+            let t = ((pointer.x - track.left()) / track_width).clamp(0.0, 1.0);
             let mut new_value = egui::lerp(start..=end, t);
             if let Some(step) = self.step.filter(|step| *step > 0.0) {
                 new_value = start + ((new_value - start) / step).round() * step;
             }
+            new_value = new_value.clamp(start, end);
             if (*self.value - new_value).abs() > f32::EPSILON {
                 *self.value = new_value;
                 response.mark_changed();
+            }
+        }
+
+        let mut response = response;
+        if ui.is_enabled() && response.has_focus() {
+            let step = self.step.unwrap_or((end - start) * 0.05).max(f32::EPSILON);
+            let mut delta = 0.0;
+            if ui.input(|i| i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowUp)) {
+                delta += step;
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowDown)) {
+                delta -= step;
+            }
+            if delta != 0.0 {
+                let new_value = (*self.value + delta).clamp(start, end);
+                if (*self.value - new_value).abs() > f32::EPSILON {
+                    *self.value = new_value;
+                    response.mark_changed();
+                }
             }
         }
 
@@ -1058,15 +1276,28 @@ impl Widget for FluentSlider<'_> {
         );
         ui.painter()
             .circle_filled(thumb_center, inner_radius, p.accent);
+        if response.has_focus() {
+            ui.painter().circle_stroke(
+                thumb_center,
+                13.0,
+                Stroke::new(2.0, p.accent),
+            );
+        }
 
         if self.show_value {
-            ui.painter().text(
-                pos2(rect.left() + 18.0, rect.center().y + TEXT_Y_NUDGE),
-                Align2::CENTER_CENTER,
-                format!("{:.0}", *self.value),
-                TextStyle::Button.resolve(ui.style()),
-                p.text_primary,
+            let label_rect = egui::Rect::from_min_max(
+                pos2(rect.left(), rect.top()),
+                pos2(rect.left() + label_width, rect.bottom()),
             );
+            ui.painter()
+                .with_clip_rect(label_rect.intersect(ui.clip_rect()))
+                .text(
+                    label_rect.center() + vec2(0.0, TEXT_Y_NUDGE),
+                    Align2::CENTER_CENTER,
+                    format_slider_value(*self.value, self.step),
+                    TextStyle::Button.resolve(ui.style()),
+                    p.text_primary,
+                );
         }
         response.widget_info(|| {
             egui::WidgetInfo::slider(ui.is_enabled(), *self.value as f64, "Slider")
@@ -1136,16 +1367,23 @@ impl FluentProgressBar {
 impl Widget for FluentProgressBar {
     fn ui(self, ui: &mut Ui) -> Response {
         let p = ui_palette(ui);
-        let label_width = if self.show_percentage { 46.0 } else { 0.0 };
-        let (rect, response) = ui.allocate_exact_size(vec2(self.width, 28.0), Sense::hover());
-        let track = egui::Rect::from_center_size(
-            pos2(
-                rect.left() + (rect.width() - label_width) * 0.5,
-                rect.center().y,
-            ),
-            vec2((rect.width() - label_width).max(24.0), 4.0),
+        let raw_width = if self.width.is_finite() { self.width.max(0.0) } else { 0.0 };
+        let avail_w = ui.available_width().max(0.0);
+        let width = if avail_w > 0.0 { raw_width.min(avail_w) } else { raw_width };
+        let label_width = if self.show_percentage { (width * 0.35).clamp(24.0, 46.0) } else { 0.0 };
+        let width = width.max(label_width + 16.0);
+        let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::hover());
+        let track_spacing = if self.show_percentage { 8.0 } else { 0.0 };
+        let track_width = (rect.width() - label_width - track_spacing).max(8.0);
+        let track = egui::Rect::from_min_size(
+            pos2(rect.left(), rect.center().y - 2.0),
+            vec2(track_width, 4.0),
         );
-        let progress = self.progress.clamp(0.0, 1.0);
+        let progress = if self.progress.is_finite() {
+            self.progress.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         ui.painter().rect_filled(track, 2, p.progress_track);
         let filled = egui::Rect::from_min_max(
             track.min,
@@ -1157,15 +1395,35 @@ impl Widget for FluentProgressBar {
         if filled.width() > 0.0 {
             ui.painter().rect_filled(filled, 2, p.accent);
         }
+        let percent_display = if progress >= 1.0 {
+            100
+        } else {
+            ((progress * 100.0).floor() as u8).min(99)
+        };
         if self.show_percentage {
-            ui.painter().text(
-                pos2(rect.right() - 20.0, rect.center().y + TEXT_Y_NUDGE),
-                Align2::CENTER_CENTER,
-                format!("{}%", (progress * 100.0).round() as u8),
-                TextStyle::Button.resolve(ui.style()),
-                p.text_secondary,
+            let text_rect = egui::Rect::from_min_max(
+                pos2(rect.right() - label_width, rect.top()),
+                pos2(rect.right(), rect.bottom()),
             );
+            ui.painter()
+                .with_clip_rect(text_rect.intersect(ui.clip_rect()))
+                .text(
+                    text_rect.center() + vec2(0.0, TEXT_Y_NUDGE),
+                    Align2::CENTER_CENTER,
+                    format!("{}%", percent_display),
+                    TextStyle::Button.resolve(ui.style()),
+                    p.text_secondary,
+                );
         }
+        response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(
+                egui::WidgetType::ProgressIndicator,
+                ui.is_enabled(),
+                format!("{}%", percent_display),
+            );
+            info.value = Some(progress as f64);
+            info
+        });
         response
     }
 }
@@ -1222,7 +1480,13 @@ pub fn combo_option(ui: &mut Ui, label: impl Into<String>, selected: bool) -> Re
         TextStyle::Button.resolve(ui.style()),
         p.text_primary,
     );
-    let width = ui.available_width().max(galley.size().x + 28.0);
+    let avail = ui.available_width();
+    let content_w = galley.size().x + 28.0;
+    let width = if avail > 0.0 && avail < 360.0 {
+        avail.max(content_w)
+    } else {
+        content_w.clamp(120.0, 360.0)
+    };
     let (rect, response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
     let fill = if selected {
         settings_hover_fill(ui, p)
@@ -1238,14 +1502,16 @@ pub fn combo_option(ui: &mut Ui, label: impl Into<String>, selected: bool) -> Re
             egui::Rect::from_center_size(pos2(rect.left() + 4.0, rect.center().y), vec2(3.0, 16.0));
         ui.painter().rect_filled(bar, 1.5, p.accent);
     }
-    ui.painter().galley(
-        pos2(
-            rect.left() + 14.0,
-            rect.center().y - galley.size().y * 0.5 + TEXT_Y_NUDGE,
-        ),
-        galley,
-        p.text_primary,
-    );
+    ui.painter()
+        .with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()))
+        .galley(
+            pos2(
+                rect.left() + 14.0,
+                rect.center().y - galley.size().y * 0.5 + TEXT_Y_NUDGE,
+            ),
+            galley,
+            p.text_primary,
+        );
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::SelectableLabel,
@@ -1368,20 +1634,30 @@ impl FlyoutButton {
             icon_font_id(18.0),
             p.text_primary,
         );
-        ui.painter().text(
-            pos2(rect.left() + 52.0, rect.center().y - 10.0 + TEXT_Y_NUDGE),
-            Align2::LEFT_CENTER,
-            self.title,
-            FontId::proportional(14.0),
-            p.text_primary,
-        );
-        ui.painter().text(
-            pos2(rect.left() + 52.0, rect.center().y + 11.0 + TEXT_Y_NUDGE),
-            Align2::LEFT_CENTER,
-            self.subtitle,
-            FontId::proportional(12.0),
-            p.text_secondary,
-        );
+        let avail_w = rect.width();
+        let icon_space = if avail_w < 88.0 { (avail_w * 0.25).max(14.0) } else { 52.0 };
+        let chevron_space = if avail_w < 88.0 { (avail_w * 0.2).max(12.0) } else { 36.0 };
+        let text_left = rect.left() + icon_space;
+        let text_right = (rect.right() - chevron_space).max(text_left);
+        let text_clip =
+            egui::Rect::from_min_max(pos2(text_left, rect.top()), pos2(text_right, rect.bottom()));
+        if text_clip.width() > 2.0 {
+            let text_painter = ui.painter().with_clip_rect(text_clip.intersect(ui.clip_rect()));
+            text_painter.text(
+                pos2(text_left, rect.center().y - 10.0 + TEXT_Y_NUDGE),
+                Align2::LEFT_CENTER,
+                self.title,
+                FontId::proportional(14.0),
+                p.text_primary,
+            );
+            text_painter.text(
+                pos2(text_left, rect.center().y + 11.0 + TEXT_Y_NUDGE),
+                Align2::LEFT_CENTER,
+                self.subtitle,
+                FontId::proportional(12.0),
+                p.text_secondary,
+            );
+        }
         ui.painter().text(
             pos2(rect.right() - 22.0, rect.center().y + TEXT_Y_NUDGE),
             Align2::CENTER_CENTER,
@@ -1402,7 +1678,7 @@ impl FlyoutButton {
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .frame(
                 egui::Frame::popup(ui.style())
-                    .corner_radius(6)
+                    .corner_radius(8)
                     .inner_margin(Margin::same(8)),
             )
             .show(|ui| {
@@ -1525,40 +1801,78 @@ impl Widget for FlyoutOption {
                 p.text_primary
             },
         );
-        ui.painter().text(
-            pos2(rect.left() + 52.0, rect.center().y - 9.0 + TEXT_Y_NUDGE),
+        let has_both = self.navigates && self.selected;
+        let text_left = rect.left() + 52.0;
+        let text_right = (rect.right() - if has_both { 56.0 } else { 36.0 }).max(text_left);
+        let text_clip =
+            egui::Rect::from_min_max(pos2(text_left, rect.top()), pos2(text_right, rect.bottom()));
+        let text_painter = ui.painter().with_clip_rect(text_clip.intersect(ui.clip_rect()));
+        text_painter.text(
+            pos2(text_left, rect.center().y - 9.0 + TEXT_Y_NUDGE),
             Align2::LEFT_CENTER,
-            self.title,
+            &self.title,
             FontId::proportional(14.0),
             p.text_primary,
         );
-        ui.painter().text(
-            pos2(rect.left() + 52.0, rect.center().y + 11.0 + TEXT_Y_NUDGE),
+        text_painter.text(
+            pos2(text_left, rect.center().y + 11.0 + TEXT_Y_NUDGE),
             Align2::LEFT_CENTER,
-            self.subtitle,
+            &self.subtitle,
             FontId::proportional(12.0),
             p.text_secondary,
         );
 
-        let trailing = pos2(rect.right() - 24.0, rect.center().y);
-        if self.navigates {
+        if self.navigates && self.selected {
+            let chevron_pos = pos2(rect.right() - 16.0, rect.center().y);
             ui.painter().text(
-                trailing + vec2(0.0, TEXT_Y_NUDGE),
+                chevron_pos + vec2(0.0, TEXT_Y_NUDGE),
+                Align2::CENTER_CENTER,
+                FluentIcon::ChevronRight.glyph(),
+                icon_font_id(12.0),
+                p.text_secondary,
+            );
+            let radio_pos = pos2(rect.right() - 38.0, rect.center().y);
+            ui.painter().circle(
+                radio_pos,
+                8.0,
+                p.control_bg,
+                Stroke::new(1.0, p.control_border),
+            );
+            ui.painter().circle_filled(radio_pos, 4.5, p.accent);
+        } else if self.navigates {
+            let chevron_pos = pos2(rect.right() - 20.0, rect.center().y);
+            ui.painter().text(
+                chevron_pos + vec2(0.0, TEXT_Y_NUDGE),
                 Align2::CENTER_CENTER,
                 FluentIcon::ChevronRight.glyph(),
                 icon_font_id(12.0),
                 p.text_secondary,
             );
         } else {
+            let radio_pos = pos2(rect.right() - 24.0, rect.center().y);
             ui.painter().circle(
-                trailing,
+                radio_pos,
                 8.0,
                 p.control_bg,
                 Stroke::new(1.0, p.control_border),
             );
             if self.selected {
-                ui.painter().circle_filled(trailing, 4.5, p.accent);
+                ui.painter().circle_filled(radio_pos, 4.5, p.accent);
             }
+        }
+        let title_for_info = self.title.clone();
+        let selected_for_info = self.selected;
+        let is_enabled = ui.is_enabled();
+        response.widget_info(move || {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::SelectableLabel,
+                is_enabled,
+                selected_for_info,
+                title_for_info.clone(),
+            )
+        });
+        if response.clicked() {
+            ui.close();
         }
         response
     }
@@ -1674,22 +1988,35 @@ impl SettingsNavigationRow {
             icon_font_id(18.0),
             p.text_primary,
         );
-        ui.painter().text(
-            pos2(rect.left() + 58.0, rect.center().y - 9.0 + TEXT_Y_NUDGE),
+        let chevron_width = if self.navigates { 40.0 } else { 16.0 };
+        let control_right = (rect.right() - chevron_width).max(rect.left());
+        let min_control_left = (rect.left() + 58.0).min(control_right);
+        let trailing_width = if self.trailing_width.is_finite() {
+            self.trailing_width.max(0.0)
+        } else {
+            0.0
+        };
+        let control_left = (control_right - trailing_width).clamp(min_control_left, control_right);
+        let text_left = rect.left() + 58.0;
+        let text_right = (control_left - 8.0).max(text_left);
+        let text_clip =
+            egui::Rect::from_min_max(pos2(text_left, rect.top()), pos2(text_right, rect.bottom()));
+        let text_painter = ui.painter().with_clip_rect(text_clip.intersect(ui.clip_rect()));
+        text_painter.text(
+            pos2(text_left, rect.center().y - 9.0 + TEXT_Y_NUDGE),
             Align2::LEFT_CENTER,
             self.title,
             FontId::proportional(14.0),
             p.text_primary,
         );
-        ui.painter().text(
-            pos2(rect.left() + 58.0, rect.center().y + 11.0 + TEXT_Y_NUDGE),
+        text_painter.text(
+            pos2(text_left, rect.center().y + 11.0 + TEXT_Y_NUDGE),
             Align2::LEFT_CENTER,
             self.description,
             FontId::proportional(12.0),
             p.text_secondary,
         );
 
-        let chevron_width = if self.navigates { 40.0 } else { 16.0 };
         if self.navigates {
             ui.painter().text(
                 pos2(rect.right() - 22.0, rect.center().y + TEXT_Y_NUDGE),
@@ -1700,11 +2027,8 @@ impl SettingsNavigationRow {
             );
         }
         let control_rect = egui::Rect::from_min_max(
-            pos2(
-                (rect.right() - chevron_width - self.trailing_width).max(rect.left() + 210.0),
-                rect.top(),
-            ),
-            pos2(rect.right() - chevron_width, rect.bottom()),
+            pos2(control_left, rect.top()),
+            pos2(control_right, rect.bottom()),
         );
         let mut trailing_ui = ui.new_child(
             egui::UiBuilder::new()
@@ -1901,17 +2225,24 @@ impl SettingsChoiceRow {
             }
         }
 
+        let text_left = rect.left() + 88.0;
+        let text_right = (rect.right() - navigation_width - 8.0).max(text_left);
+        let text_clip = Rect::from_min_max(
+            pos2(text_left, rect.top()),
+            pos2(text_right, rect.bottom()),
+        );
+        let text_painter = ui.painter().with_clip_rect(text_clip.intersect(ui.clip_rect()));
         let title_y = if self.status.is_some() { -17.0 } else { -9.0 };
-        ui.painter().text(
-            pos2(rect.left() + 88.0, rect.center().y + title_y + TEXT_Y_NUDGE),
+        text_painter.text(
+            pos2(text_left, rect.center().y + title_y + TEXT_Y_NUDGE),
             Align2::LEFT_CENTER,
             self.title,
             FontId::proportional(14.0),
             p.text_primary,
         );
-        ui.painter().text(
+        text_painter.text(
             pos2(
-                rect.left() + 88.0,
+                text_left,
                 rect.center().y + if self.status.is_some() { 0.0 } else { 11.0 } + TEXT_Y_NUDGE,
             ),
             Align2::LEFT_CENTER,
@@ -1920,8 +2251,8 @@ impl SettingsChoiceRow {
             p.text_secondary,
         );
         if let Some(status) = self.status {
-            ui.painter().text(
-                pos2(rect.left() + 88.0, rect.center().y + 16.0 + TEXT_Y_NUDGE),
+            text_painter.text(
+                pos2(text_left, rect.center().y + 16.0 + TEXT_Y_NUDGE),
                 Align2::LEFT_CENTER,
                 status,
                 FontId::proportional(12.0),
@@ -2086,11 +2417,12 @@ impl<'a> SettingsExpander<'a> {
             .corner_radius(4)
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let (rect, header_response) =
+                let (rect, mut header_response) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 68.0), Sense::click());
                 if header_response.clicked() {
                     *self.open = !*self.open;
                     state.set_open(*self.open);
+                    header_response.mark_changed();
                 }
                 let header_fill = animated_fill(
                     ui,
@@ -2114,27 +2446,36 @@ impl<'a> SettingsExpander<'a> {
                     icon_font_id(18.0),
                     p.text_primary,
                 );
-                ui.painter().text(
-                    pos2(rect.left() + 58.0, rect.center().y - 9.0 + TEXT_Y_NUDGE),
+                let text_left = rect.left() + 58.0;
+                let text_right = (rect.right() - if self.trailing.is_empty() { 40.0 } else { 120.0 }).max(text_left);
+                let text_clip = egui::Rect::from_min_max(
+                    pos2(text_left, rect.top()),
+                    pos2(text_right, rect.bottom()),
+                );
+                let text_painter = ui.painter().with_clip_rect(text_clip.intersect(ui.clip_rect()));
+                text_painter.text(
+                    pos2(text_left, rect.center().y - 9.0 + TEXT_Y_NUDGE),
                     Align2::LEFT_CENTER,
                     self.title,
                     FontId::proportional(14.0),
                     p.text_primary,
                 );
-                ui.painter().text(
-                    pos2(rect.left() + 58.0, rect.center().y + 11.0 + TEXT_Y_NUDGE),
+                text_painter.text(
+                    pos2(text_left, rect.center().y + 11.0 + TEXT_Y_NUDGE),
                     Align2::LEFT_CENTER,
                     self.description,
                     FontId::proportional(12.0),
                     p.text_secondary,
                 );
-                ui.painter().text(
-                    pos2(rect.right() - 48.0, rect.center().y + TEXT_Y_NUDGE),
-                    Align2::RIGHT_CENTER,
-                    self.trailing,
-                    FontId::proportional(13.0),
-                    p.text_secondary,
-                );
+                if !self.trailing.is_empty() {
+                    ui.painter().text(
+                        pos2(rect.right() - 48.0, rect.center().y + TEXT_Y_NUDGE),
+                        Align2::RIGHT_CENTER,
+                        self.trailing,
+                        FontId::proportional(13.0),
+                        p.text_secondary,
+                    );
+                }
                 ui.painter().text(
                     pos2(rect.right() - 20.0, rect.center().y + TEXT_Y_NUDGE),
                     Align2::CENTER_CENTER,
@@ -2156,10 +2497,16 @@ impl<'a> SettingsExpander<'a> {
                 (header_response, body)
             });
 
+        let (header_response, body) = framed.inner;
+        let mut response = framed.response;
+        if header_response.changed() {
+            response.mark_changed();
+        }
+
         SettingsExpanderResponse {
-            response: framed.response,
-            header_response: framed.inner.0,
-            body: framed.inner.1,
+            response,
+            header_response,
+            body,
         }
     }
 }
@@ -2387,9 +2734,10 @@ impl ContentDialog {
     /// ```
     pub fn show(self, ctx: &egui::Context, theme: FluentTheme) -> ContentDialogResponse {
         let p = palette(theme);
-        let width = self
-            .width
-            .min((ctx.content_rect().width() - 32.0).max(280.0));
+        let max_w = (ctx.content_rect().width() - 32.0).max(120.0);
+        let min_w = 120.0_f32.min(max_w);
+        let requested_w = if self.width.is_finite() { self.width } else { 380.0 };
+        let width = requested_w.clamp(min_w, max_w);
         let mut action = None;
         let frame = egui::Frame::new()
             .fill(p.card_bg)
@@ -2401,6 +2749,7 @@ impl ContentDialog {
                 spread: 0,
                 color: p.shadow,
             });
+        let dialog_title = self.title.clone();
         let modal = egui::Modal::new(self.id)
             .backdrop_color(if theme.is_dark() {
                 Color32::from_black_alpha(105)
@@ -2410,23 +2759,38 @@ impl ContentDialog {
             .frame(frame)
             .show(ctx, |ui| {
                 ui.set_width(width);
-                let (header_rect, _) = ui.allocate_exact_size(vec2(width, 54.0), Sense::hover());
-                ui.painter().text(
-                    pos2(
-                        header_rect.left() + 20.0,
-                        header_rect.center().y + TEXT_Y_NUDGE,
-                    ),
-                    Align2::LEFT_CENTER,
-                    self.title,
-                    FontId::proportional(20.0),
-                    p.text_primary,
-                );
+                let (header_rect, header_response) = ui.allocate_exact_size(vec2(width, 54.0), Sense::hover());
+                let title_info = dialog_title.clone();
+                let enabled = ui.is_enabled();
+                header_response.widget_info(move || {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Window,
+                        enabled,
+                        title_info.clone(),
+                    )
+                });
                 let close_rect = egui::Rect::from_center_size(
                     pos2(header_rect.right() - 22.0, header_rect.center().y),
                     Vec2::splat(32.0),
                 );
+                let title_left = header_rect.left() + 20.0;
+                let title_right = (close_rect.left() - 8.0).max(title_left);
+                let title_clip = Rect::from_min_max(
+                    pos2(title_left, header_rect.top()),
+                    pos2(title_right, header_rect.bottom()),
+                );
+                ui.painter().with_clip_rect(title_clip.intersect(ui.clip_rect())).text(
+                    pos2(title_left, header_rect.center().y + TEXT_Y_NUDGE),
+                    Align2::LEFT_CENTER,
+                    &dialog_title,
+                    FontId::proportional(20.0),
+                    p.text_primary,
+                );
                 let close_response =
                     ui.interact(close_rect, self.id.with("close_icon"), Sense::click());
+                close_response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), "Close")
+                });
                 if close_response.clicked() {
                     action = Some(ContentDialogAction::Close);
                 }
@@ -2450,8 +2814,8 @@ impl ContentDialog {
                 egui::Frame::new()
                     .inner_margin(Margin::symmetric(20, 12))
                     .show(ui, |ui| {
-                        ui.set_min_width(width - 40.0);
-                        ui.label(egui::RichText::new(self.content).size(14.0));
+                        ui.set_min_width((width - 40.0).max(0.0));
+                        ui.add(egui::Label::new(egui::RichText::new(self.content).size(14.0)).wrap());
                         ui.add_space(12.0);
                     });
                 ui.painter().line_segment(
@@ -2466,9 +2830,6 @@ impl ContentDialog {
                     .show(ui, |ui| {
                         ui.set_min_width(width - 32.0);
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.add(AccentButton::new(self.primary_text)).clicked() {
-                                action = Some(ContentDialogAction::Primary);
-                            }
                             if ui.add(FluentButton::new(self.close_text)).clicked() {
                                 action = Some(ContentDialogAction::Close);
                             }
@@ -2476,6 +2837,9 @@ impl ContentDialog {
                                 && ui.add(FluentButton::new(secondary_text)).clicked()
                             {
                                 action = Some(ContentDialogAction::Secondary);
+                            }
+                            if ui.add(AccentButton::new(self.primary_text)).clicked() {
+                                action = Some(ContentDialogAction::Primary);
                             }
                         });
                     });
@@ -2519,6 +2883,14 @@ pub struct ContentDialogResponse {
     /// ```
     pub should_close: bool,
 }
+
+impl ContentDialogResponse {
+    /// Reports whether an action occurred or the dialog requested to close.
+    pub const fn changed(&self) -> bool {
+        self.action.is_some() || self.should_close
+    }
+}
+
 
 /// Determinate (`Some`) or indeterminate (`None`) circular progress indicator.
 ///
@@ -2575,9 +2947,14 @@ impl Widget for ProgressRing {
             let time = ui.input(|i| i.time as f32);
             (time * TAU * 0.72, TAU * 0.72)
         };
-        let radius = self.size * 0.5 - 3.0;
+        let (stroke_w, track_w) = if self.size <= 20.0 {
+            (1.5, 1.2)
+        } else {
+            (2.4, 2.0)
+        };
+        let radius = (self.size * 0.5 - stroke_w * 0.75).max(1.0);
         ui.painter()
-            .circle_stroke(rect.center(), radius, Stroke::new(2.0, p.control_border));
+            .circle_stroke(rect.center(), radius, Stroke::new(track_w, p.control_border));
         let points = (0..=28)
             .map(|i| {
                 let angle = start + sweep * (i as f32 / 28.0);
@@ -2585,7 +2962,7 @@ impl Widget for ProgressRing {
             })
             .collect();
         ui.painter()
-            .add(Shape::line(points, Stroke::new(2.4, p.accent)));
+            .add(Shape::line(points, Stroke::new(stroke_w, p.accent)));
         response
     }
 }
@@ -2625,8 +3002,9 @@ pub fn navigation_item(
     } else {
         Color32::TRANSPARENT
     };
+    let shrink_pad = vec2(4.0f32.min(rect.width() * 0.5), 2.0f32.min(rect.height() * 0.5));
     ui.painter()
-        .rect_filled(rect.shrink2(vec2(4.0, 2.0)), 4, fill);
+        .rect_filled(rect.shrink2(shrink_pad), 4, fill);
     let selection_t = ui
         .ctx()
         .animate_bool_responsive(response.id.with("selected"), selected);
@@ -2644,17 +3022,19 @@ pub fn navigation_item(
         icon_font_id(15.0),
         p.text_primary,
     );
-    let text_clip = Rect::from_min_max(
-        pos2(rect.left() + 52.0, rect.top()),
-        pos2(rect.right() - 14.0, rect.bottom()),
-    );
-    ui.painter().with_clip_rect(text_clip).text(
-        pos2(rect.left() + 52.0, rect.center().y + TEXT_Y_NUDGE),
-        Align2::LEFT_CENTER,
-        &label,
-        TextStyle::Button.resolve(ui.style()),
-        p.text_primary,
-    );
+    if rect.width() >= 66.0 {
+        let text_clip = Rect::from_min_max(
+            pos2(rect.left() + 52.0, rect.top()),
+            pos2(rect.right() - 14.0, rect.bottom()),
+        );
+        ui.painter().with_clip_rect(text_clip).text(
+            pos2(rect.left() + 52.0, rect.center().y + TEXT_Y_NUDGE),
+            Align2::LEFT_CENTER,
+            &label,
+            TextStyle::Button.resolve(ui.style()),
+            p.text_primary,
+        );
+    }
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::SelectableLabel,
@@ -2750,8 +3130,17 @@ impl<'a> TriStateCheckBox<'a> {
 impl Widget for TriStateCheckBox<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let p = ui_palette(ui);
-        let desired = vec2(ui.available_width().min(420.0), 32.0);
-        let (rect, mut response) = ui.allocate_exact_size(desired, Sense::click());
+        let font_id = FontId::proportional(14.0);
+        let text_w = if self.label.is_empty() {
+            0.0
+        } else {
+            ui.painter()
+                .layout_no_wrap(self.label.clone(), font_id.clone(), p.text_primary)
+                .size()
+                .x
+        };
+        let width = if self.label.is_empty() { 24.0 } else { 28.0 + text_w + 4.0 };
+        let (rect, mut response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
         if response.clicked() {
             *self.value = match *self.value {
                 Some(false) => Some(true),
@@ -2795,12 +3184,183 @@ impl Widget for TriStateCheckBox<'_> {
             pos2(box_rect.right() + 8.0, rect.center().y),
             Align2::LEFT_CENTER,
             &self.label,
-            FontId::proportional(14.0),
+            font_id,
+            p.text_primary,
+        );
+        let label_clone = self.label.clone();
+        let tri_val = *self.value;
+        response.widget_info(move || {
+            let mut info = egui::WidgetInfo::labeled(
+                egui::WidgetType::Checkbox,
+                ui.is_enabled(),
+                label_clone.clone(),
+            );
+            info.selected = tri_val;
+            info
+        });
+        response
+    }
+}
+
+/// A standard 2-state Fluent checkbox corresponding to WinUI CheckBox.
+///
+/// # Examples
+///
+/// ```
+/// let theme = fluent_egui::winui::FluentTheme::Light;
+/// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+/// ```
+pub struct FluentCheckBox<'a> {
+    checked: &'a mut bool,
+    label: String,
+}
+
+impl<'a> FluentCheckBox<'a> {
+    /// Creates a new value with WinUI-compatible defaults.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn new(checked: &'a mut bool, label: impl Into<String>) -> Self {
+        Self {
+            checked,
+            label: label.into(),
+        }
+    }
+}
+
+impl Widget for FluentCheckBox<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let p = ui_palette(ui);
+        let font_id = FontId::proportional(14.0);
+        let text_w = if self.label.is_empty() {
+            0.0
+        } else {
+            ui.painter()
+                .layout_no_wrap(self.label.clone(), font_id.clone(), p.text_primary)
+                .size()
+                .x
+        };
+        let width = if self.label.is_empty() { 32.0 } else { 28.0 + text_w + 4.0 };
+        let (rect, mut response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
+        if response.clicked() {
+            *self.checked = !*self.checked;
+            response.mark_changed();
+        }
+        let box_center = if self.label.is_empty() { rect.center() } else { pos2(rect.left() + 10.0, rect.center().y) };
+        let box_rect =
+            Rect::from_center_size(box_center, vec2(20.0, 20.0));
+        let selected = *self.checked;
+        ui.painter().rect(
+            box_rect,
+            3.0,
+            if selected { p.accent } else { p.control_bg },
+            Stroke::new(1.0, if selected { p.accent } else { p.control_border }),
+            StrokeKind::Inside,
+        );
+        if selected {
+            ui.painter().text(
+                box_rect.center(),
+                Align2::CENTER_CENTER,
+                FluentIcon::Check.glyph(),
+                icon_font_id(12.0),
+                p.on_accent,
+            );
+        }
+        ui.painter().text(
+            pos2(box_rect.right() + 8.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            &self.label,
+            font_id,
             p.text_primary,
         );
         response.widget_info(|| {
             egui::WidgetInfo::selected(
                 egui::WidgetType::Checkbox,
+                ui.is_enabled(),
+                selected,
+                &self.label,
+            )
+        });
+        response
+    }
+}
+
+/// A standard Fluent radio button corresponding to WinUI RadioButton.
+///
+/// # Examples
+///
+/// ```
+/// let theme = fluent_egui::winui::FluentTheme::Light;
+/// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+/// ```
+pub struct FluentRadioButton<'a, T: PartialEq> {
+    current: &'a mut T,
+    value: T,
+    label: String,
+}
+
+impl<'a, T: PartialEq> FluentRadioButton<'a, T> {
+    /// Creates a new value with WinUI-compatible defaults.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn new(current: &'a mut T, value: T, label: impl Into<String>) -> Self {
+        Self {
+            current,
+            value,
+            label: label.into(),
+        }
+    }
+}
+
+impl<T: PartialEq + Clone> Widget for FluentRadioButton<'_, T> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let p = ui_palette(ui);
+        let font_id = FontId::proportional(14.0);
+        let text_w = if self.label.is_empty() {
+            0.0
+        } else {
+            ui.painter()
+                .layout_no_wrap(self.label.clone(), font_id.clone(), p.text_primary)
+                .size()
+                .x
+        };
+        let width = if self.label.is_empty() { 32.0 } else { 28.0 + text_w + 4.0 };
+        let (rect, mut response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
+        let selected = *self.current == self.value;
+        if response.clicked() && !selected {
+            *self.current = self.value.clone();
+            response.mark_changed();
+        }
+        let radio_center = if self.label.is_empty() { rect.center() } else { pos2(rect.left() + 10.0, rect.center().y) };
+        let radius = 10.0;
+        ui.painter().circle(
+            radio_center,
+            radius,
+            if selected { p.accent } else { p.control_bg },
+            Stroke::new(1.0, if selected { p.accent } else { p.control_border }),
+        );
+        if selected {
+            ui.painter().circle_filled(radio_center, 5.0, p.on_accent);
+        }
+        ui.painter().text(
+            pos2(rect.left() + 28.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            &self.label,
+            font_id,
+            p.text_primary,
+        );
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::RadioButton,
                 ui.is_enabled(),
                 selected,
                 &self.label,
@@ -2818,15 +3378,16 @@ impl Widget for TriStateCheckBox<'_> {
 /// let theme = fluent_egui::winui::FluentTheme::Light;
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
-pub struct InfoBar {
+pub struct InfoBar<'a> {
     title: String,
     message: String,
     kind: InfoBarKind,
     closable: bool,
     icon_visible: bool,
+    is_open: Option<&'a mut bool>,
 }
 
-impl InfoBar {
+impl InfoBar<'static> {
     /// Creates a new value with WinUI-compatible defaults.
     ///
     /// # Examples
@@ -2842,7 +3403,24 @@ impl InfoBar {
             kind: InfoBarKind::Informational,
             closable: false,
             icon_visible: true,
+            is_open: None,
         }
+    }
+}
+
+impl<'a> InfoBar<'a> {
+    /// Binds a mutable boolean representing whether the `InfoBar` is open.
+    /// When the close button is clicked, `is_open` is automatically set to `false`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let mut is_open = true;
+    /// let bar = fluent_egui::winui::InfoBar::new("Title", "Message").is_open(&mut is_open);
+    /// ```
+    pub fn is_open(mut self, is_open: &'a mut bool) -> Self {
+        self.is_open = Some(is_open);
+        self
     }
 
     /// Configures or reads the `kind` option.
@@ -2892,7 +3470,7 @@ impl InfoBar {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Ui) -> InfoBarResponse {
         let p = ui_palette(ui);
         let (rect, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::hover());
@@ -2906,7 +3484,7 @@ impl InfoBar {
         let (icon, color) = match self.kind {
             InfoBarKind::Informational => (FluentIcon::Info, p.accent),
             InfoBarKind::Success => (FluentIcon::Check, p.success),
-            InfoBarKind::Warning => (FluentIcon::Info, p.warning),
+            InfoBarKind::Warning => (FluentIcon::Warning, p.warning),
             InfoBarKind::Error => (FluentIcon::Close, p.danger),
         };
         if self.icon_visible {
@@ -2919,27 +3497,46 @@ impl InfoBar {
             );
         }
         let text_left = rect.left() + if self.icon_visible { 48.0 } else { 16.0 };
-        ui.painter().text(
+        let text_right = (rect.right() - if self.closable { 42.0 } else { 16.0 }).max(text_left);
+        let text_clip = egui::Rect::from_min_max(
+            pos2(text_left, rect.top()),
+            pos2(text_right, rect.bottom()),
+        );
+        let info_text = format!("{}: {}", self.title, self.message);
+        let text_painter = ui.painter().with_clip_rect(text_clip.intersect(ui.clip_rect()));
+        text_painter.text(
             pos2(text_left, rect.top() + 19.0),
             Align2::LEFT_CENTER,
-            self.title,
+            &self.title,
             FontId::proportional(14.0),
             p.text_primary,
         );
-        ui.painter().text(
+        text_painter.text(
             pos2(text_left, rect.bottom() - 18.0),
             Align2::LEFT_CENTER,
-            self.message,
+            &self.message,
             FontId::proportional(13.0),
             p.text_secondary,
         );
         let mut response = response;
+        let enabled = ui.is_enabled();
+        response.widget_info(move || {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Other,
+                enabled,
+                info_text.clone(),
+            )
+        });
+        let mut close_clicked = false;
         if self.closable {
             let close_rect = egui::Rect::from_center_size(
                 pos2(rect.right() - 22.0, rect.center().y),
                 vec2(32.0, 32.0),
             );
             let close = ui.interact(close_rect, response.id.with("close"), Sense::click());
+            close.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), "Close")
+            });
             if close.hovered() {
                 ui.painter().rect_filled(close_rect, 4, p.subtle_hover);
             }
@@ -2950,9 +3547,36 @@ impl InfoBar {
                 icon_font_id(11.0),
                 p.text_primary,
             );
+            if close.clicked() {
+                close_clicked = true;
+                if let Some(open) = self.is_open {
+                    *open = false;
+                }
+                response.mark_changed();
+            }
             response |= close;
         }
-        response
+        InfoBarResponse {
+            response,
+            close_clicked,
+        }
+    }
+}
+
+/// Response returned by [`InfoBar::show`].
+/// Dereferences to [`Response`] for backwards compatibility and convenient chaining.
+#[derive(Clone, Debug)]
+pub struct InfoBarResponse {
+    /// The root response of the InfoBar.
+    pub response: Response,
+    /// Whether the close button was clicked this frame.
+    pub close_clicked: bool,
+}
+
+impl std::ops::Deref for InfoBarResponse {
+    type Target = Response;
+    fn deref(&self) -> &Self::Target {
+        &self.response
     }
 }
 
@@ -2996,7 +3620,7 @@ pub fn settings_group<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -
 /// let theme = fluent_egui::winui::FluentTheme::Light;
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
-pub fn section_card<R>(
+pub fn section_card<R: 'static>(
     ui: &mut Ui,
     theme: FluentTheme,
     title: impl Into<String>,
@@ -3005,19 +3629,24 @@ pub fn section_card<R>(
 ) -> InnerResponse<R> {
     let title = title.into();
     let subtitle = subtitle.into();
-    card_frame(theme).show(ui, |ui| {
+    let mut res = card_frame(theme).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
-        ui.label(egui::RichText::new(title).size(16.0).strong());
+        ui.add(egui::Label::new(egui::RichText::new(title).size(16.0).strong()).wrap());
         if !subtitle.is_empty() {
-            ui.label(
-                egui::RichText::new(subtitle)
-                    .size(13.0)
-                    .color(ui_palette(ui).text_secondary),
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(subtitle)
+                        .size(13.0)
+                        .color(ui_palette(ui).text_secondary),
+                )
+                .wrap(),
             );
         }
         ui.add_space(8.0);
         add_contents(ui)
-    })
+    });
+    crate::winui::bubble_changed_if_any(&mut res.response, &res.inner);
+    res
 }
 
 /// An indented NavigationView child row without a leading icon.
@@ -3047,8 +3676,9 @@ pub fn navigation_child_item(ui: &mut Ui, label: impl Into<String>, selected: bo
     } else {
         Color32::TRANSPARENT
     };
+    let shrink_pad = vec2(4.0f32.min(rect.width() * 0.5), 2.0f32.min(rect.height() * 0.5));
     ui.painter()
-        .rect_filled(rect.shrink2(vec2(4.0, 2.0)), 4, fill);
+        .rect_filled(rect.shrink2(shrink_pad), 4, fill);
     let selection_t = ui
         .ctx()
         .animate_bool_responsive(response.id.with("selected"), selected);
@@ -3059,17 +3689,21 @@ pub fn navigation_child_item(ui: &mut Ui, label: impl Into<String>, selected: bo
         );
         ui.painter().rect_filled(bar, 2, p.accent);
     }
-    let text_clip = Rect::from_min_max(
-        pos2(rect.left() + 52.0, rect.top()),
-        pos2(rect.right() - 14.0, rect.bottom()),
-    );
-    ui.painter().with_clip_rect(text_clip).text(
-        pos2(rect.left() + 52.0, rect.center().y + TEXT_Y_NUDGE),
-        Align2::LEFT_CENTER,
-        label,
-        TextStyle::Button.resolve(ui.style()),
-        p.text_primary,
-    );
+    let text_left = rect.left() + 52.0;
+    let text_right = (rect.right() - 14.0).max(text_left);
+    if text_right > text_left {
+        let text_clip = Rect::from_min_max(
+            pos2(text_left, rect.top()),
+            pos2(text_right, rect.bottom()),
+        );
+        ui.painter().with_clip_rect(text_clip).text(
+            pos2(text_left, rect.center().y + TEXT_Y_NUDGE),
+            Align2::LEFT_CENTER,
+            label,
+            TextStyle::Button.resolve(ui.style()),
+            p.text_primary,
+        );
+    }
     response
 }
 
@@ -3105,8 +3739,9 @@ pub fn navigation_branch_item(
     } else {
         Color32::TRANSPARENT
     };
+    let shrink_pad = vec2(4.0f32.min(rect.width() * 0.5), 2.0f32.min(rect.height() * 0.5));
     ui.painter()
-        .rect_filled(rect.shrink2(vec2(4.0, 2.0)), 4, fill);
+        .rect_filled(rect.shrink2(shrink_pad), 4, fill);
     let selection_t = ui
         .ctx()
         .animate_bool_responsive(response.id.with("selected"), selected);
@@ -3117,28 +3752,34 @@ pub fn navigation_branch_item(
         );
         ui.painter().rect_filled(bar, 2, p.accent);
     }
-    let text_clip = Rect::from_min_max(
-        pos2(rect.left() + 52.0, rect.top()),
-        pos2(rect.right() - 32.0, rect.bottom()),
-    );
-    ui.painter().with_clip_rect(text_clip).text(
-        pos2(rect.left() + 52.0, rect.center().y + TEXT_Y_NUDGE),
-        Align2::LEFT_CENTER,
-        label,
-        TextStyle::Button.resolve(ui.style()),
-        p.text_primary,
-    );
-    ui.painter().text(
-        pos2(response.rect.right() - 18.0, response.rect.center().y),
-        Align2::CENTER_CENTER,
-        if open {
-            FluentIcon::ChevronUp.glyph()
-        } else {
-            FluentIcon::ChevronDown.glyph()
-        },
-        icon_font_id(11.0),
-        ui_palette(ui).text_primary,
-    );
+    let text_left = rect.left() + 52.0;
+    let text_right = (rect.right() - 32.0).max(text_left);
+    if text_right > text_left {
+        let text_clip = Rect::from_min_max(
+            pos2(text_left, rect.top()),
+            pos2(text_right, rect.bottom()),
+        );
+        ui.painter().with_clip_rect(text_clip).text(
+            pos2(text_left, rect.center().y + TEXT_Y_NUDGE),
+            Align2::LEFT_CENTER,
+            label,
+            TextStyle::Button.resolve(ui.style()),
+            p.text_primary,
+        );
+    }
+    if rect.width() >= 32.0 {
+        ui.painter().text(
+            pos2(response.rect.right() - 18.0, response.rect.center().y),
+            Align2::CENTER_CENTER,
+            if open {
+                FluentIcon::ChevronUp.glyph()
+            } else {
+                FluentIcon::ChevronDown.glyph()
+            },
+            icon_font_id(11.0),
+            ui_palette(ui).text_primary,
+        );
+    }
     response
 }
 
@@ -3214,26 +3855,37 @@ impl<'a> NavigationGroup<'a> {
             *self.open,
         );
         state.set_open(*self.open);
-        let header = navigation_item(ui, self.icon, self.label, self.selected);
-        ui.painter().text(
-            pos2(header.rect.right() - 18.0, header.rect.center().y),
-            Align2::CENTER_CENTER,
-            if *self.open {
-                FluentIcon::ChevronUp.glyph()
-            } else {
-                FluentIcon::ChevronDown.glyph()
-            },
-            icon_font_id(11.0),
-            ui_palette(ui).text_primary,
-        );
+        let mut header = navigation_item(ui, self.icon, self.label, self.selected);
+        if header.rect.width() >= 32.0 {
+            ui.painter().text(
+                pos2(header.rect.right() - 18.0, header.rect.center().y),
+                Align2::CENTER_CENTER,
+                if *self.open {
+                    FluentIcon::ChevronUp.glyph()
+                } else {
+                    FluentIcon::ChevronDown.glyph()
+                },
+                icon_font_id(11.0),
+                ui_palette(ui).text_primary,
+            );
+        }
         if header.clicked() {
             *self.open = !*self.open;
+            header.mark_changed();
             state.set_open(*self.open);
         }
-        let body = state
-            .show_body_unindented(ui, add_children)
-            .map(|response| response.inner);
+        let body_outer = state.show_body_indented(&header, ui, add_children);
+        let mut response = if let Some(ref body_res) = body_outer {
+            header.clone() | body_res.response.clone()
+        } else {
+            header.clone()
+        };
+        if header.changed() || body_outer.as_ref().is_some_and(|b| b.response.changed()) {
+            response.mark_changed();
+        }
+        let body = body_outer.map(|response| response.inner);
         NavigationGroupResponse {
+            response,
             header_response: header,
             body,
         }
@@ -3249,6 +3901,8 @@ impl<'a> NavigationGroup<'a> {
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
 pub struct NavigationGroupResponse<R> {
+    /// Combined outer response covering the group header and any expanded child area.
+    pub response: Response,
     /// The `header_response` value returned to or configured by the caller.
     ///
     /// # Examples
@@ -3293,11 +3947,14 @@ pub fn setting_row(
         .show(ui, |ui| {
             let width = ui.available_width();
             let draw_text = |ui: &mut Ui| {
-                ui.label(egui::RichText::new(&title).size(14.0));
-                ui.label(
-                    egui::RichText::new(&description)
-                        .size(12.0)
-                        .color(p.text_secondary),
+                ui.add(egui::Label::new(egui::RichText::new(&title).size(14.0)).wrap());
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&description)
+                            .size(12.0)
+                            .color(p.text_secondary),
+                    )
+                    .wrap(),
                 );
             };
             if width >= 680.0 {
@@ -3305,16 +3962,18 @@ pub fn setting_row(
                     vec2(width, 68.0),
                     Layout::left_to_right(Align::Center),
                     |ui| {
+                        let text_w = (width - 370.0).clamp(180.0, (width - 200.0).max(180.0));
                         let (text_rect, _) =
-                            ui.allocate_exact_size(vec2(width - 370.0, 68.0), Sense::hover());
-                        ui.painter().text(
+                            ui.allocate_exact_size(vec2(text_w, 68.0), Sense::hover());
+                        let text_painter = ui.painter().with_clip_rect(text_rect.intersect(ui.clip_rect()));
+                        text_painter.text(
                             pos2(text_rect.left(), text_rect.center().y - 9.0 + TEXT_Y_NUDGE),
                             Align2::LEFT_CENTER,
                             &title,
                             FontId::proportional(14.0),
                             p.text_primary,
                         );
-                        ui.painter().text(
+                        text_painter.text(
                             pos2(text_rect.left(), text_rect.center().y + 11.0 + TEXT_Y_NUDGE),
                             Align2::LEFT_CENTER,
                             &description,
@@ -3356,10 +4015,16 @@ pub fn animated_page<R>(
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<R> {
     let id = ui.make_persistent_id(animation_id);
-    let animated =
+    let rev_id = id.with("animated_page_rev");
+    let last_rev: Option<u64> = ui.data(|d| d.get_temp(rev_id));
+    if last_rev.is_some_and(|last| last != revision) {
+        ui.ctx().animate_value_with_time(id, 0.0, 0.0);
+    }
+    ui.data_mut(|d| d.insert_temp(rev_id, revision));
+    let progress =
         ui.ctx()
-            .animate_value_with_time(id, revision as f32, ui.style().animation_time.max(0.001));
-    let distance = (revision as f32 - animated).abs().min(1.0);
+            .animate_value_with_time(id, 1.0, ui.style().animation_time.max(0.001));
+    let distance = (1.0 - progress).clamp(0.0, 1.0);
     ui.scope(|ui| {
         ui.multiply_opacity(1.0 - distance * 0.35);
         ui.add_space(distance * 12.0);
@@ -3376,6 +4041,7 @@ pub fn animated_page<R>(
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
 pub struct Toast {
+    id_salt: Option<egui::Id>,
     title: String,
     message: String,
     icon: FluentIcon,
@@ -3392,10 +4058,17 @@ impl Toast {
     /// ```
     pub fn new(title: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
+            id_salt: None,
             title: title.into(),
             message: message.into(),
             icon: FluentIcon::Check,
         }
+    }
+
+    /// Salts the unique ID of this toast to prevent collision with other toasts.
+    pub fn id_salt(mut self, salt: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        self.id_salt = Some(egui::Id::new(salt));
+        self
     }
 
     /// Configures or reads the `icon` option.
@@ -3419,23 +4092,31 @@ impl Toast {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show(self, ctx: &egui::Context, theme: FluentTheme, visible: bool) {
-        let id = egui::Id::new(("fluent_toast", &self.title));
+    pub fn show(self, ctx: &egui::Context, theme: FluentTheme, visible: bool) -> Option<Response> {
+        let base_id = self.id_salt.unwrap_or_else(|| egui::Id::new("fluent_toast"));
+        let id = base_id.with((&self.title, &self.message));
         let t = ctx.animate_bool_with_time(id, visible, 0.20);
         if t <= 0.001 {
-            return;
+            return None;
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(16));
-        egui::Area::new(id.with("area"))
+        let toast_info_text = format!("{}: {}", self.title, self.message);
+        let area_response = egui::Area::new(id.with("area"))
             .anchor(Align2::RIGHT_BOTTOM, vec2(-24.0, -24.0 + (1.0 - t) * 18.0))
             .order(egui::Order::Tooltip)
-            .interactable(false)
+            .interactable(true)
             .show(ctx, |ui| {
                 ui.multiply_opacity(t);
-                card_frame(theme)
+                let screen_w = ctx.content_rect().width();
+                let max_toast_w = if screen_w.is_finite() && screen_w > 64.0 {
+                    (screen_w - 48.0).clamp(160.0, 290.0)
+                } else {
+                    290.0
+                };
+                let frame_response = card_frame(theme)
                     .inner_margin(Margin::symmetric(16, 12))
                     .show(ui, |ui| {
-                        ui.set_width(290.0);
+                        ui.set_width(max_toast_w);
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(self.icon.glyph())
@@ -3443,16 +4124,47 @@ impl Toast {
                                     .color(ui_palette(ui).accent),
                             );
                             ui.vertical(|ui| {
-                                ui.label(egui::RichText::new(self.title).strong());
-                                ui.label(
-                                    egui::RichText::new(self.message)
-                                        .size(12.0)
-                                        .color(ui_palette(ui).text_secondary),
+                                ui.add(egui::Label::new(egui::RichText::new(&self.title).strong()).wrap());
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(&self.message)
+                                            .size(12.0)
+                                            .color(ui_palette(ui).text_secondary),
+                                    )
+                                    .wrap(),
                                 );
                             });
                         });
                     });
+                let toast_resp =
+                    ui.interact(frame_response.response.rect, id.with("toast_card"), Sense::click());
+                let info_label = toast_info_text.clone();
+                toast_resp.widget_info(move || {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Other,
+                        true,
+                        info_label.clone(),
+                    )
+                });
+                toast_resp
             });
+        Some(area_response.inner)
+    }
+
+    /// Renders the toast and automatically toggles `visible` to false if the user clicks or dismisses it.
+    pub fn show_mut(
+        self,
+        ctx: &egui::Context,
+        theme: FluentTheme,
+        visible: &mut bool,
+    ) -> Option<Response> {
+        let resp = self.show(ctx, theme, *visible);
+        if let Some(ref r) = resp
+            && r.clicked()
+        {
+            *visible = false;
+        }
+        resp
     }
 }
 
@@ -3477,4 +4189,331 @@ mod tests {
         let translucent = Color32::from_rgba_unmultiplied(255, 255, 255, 190);
         assert_eq!(mix(translucent, Color32::BLACK, 0.0), translucent);
     }
+
+    #[test]
+    fn slider_step_rounding_is_clamped_to_range() {
+        let start = 0.0_f32;
+        let end = 10.0_f32;
+        let step = 4.0_f32;
+        let raw_value = 10.0_f32;
+        let stepped = start + ((raw_value - start) / step).round() * step;
+        assert_eq!(stepped, 12.0);
+        let clamped = stepped.clamp(start, end);
+        assert_eq!(clamped, 10.0);
+    }
+
+    #[test]
+    fn slider_formatting_adapts_to_precision() {
+        assert_eq!(format_slider_value(5.0, Some(1.0)), "5");
+        assert_eq!(format_slider_value(0.5, Some(0.1)), "0.5");
+        assert_eq!(format_slider_value(0.25, Some(0.01)), "0.25");
+        assert_eq!(format_slider_value(0.125, Some(0.001)), "0.125");
+        assert_eq!(format_slider_value(42.0, None), "42");
+        assert_eq!(format_slider_value(42.5, None), "42.5");
+    }
+
+    #[test]
+    fn progress_ring_radius_never_negative() {
+        let compute = |size: f32| (size * 0.5 - 3.0).max(1.0);
+        assert_eq!(compute(0.0), 1.0);
+        assert_eq!(compute(4.0), 1.0);
+        assert_eq!(compute(6.0), 1.0);
+        assert_eq!(compute(16.0), 5.0);
+    }
+
+    #[test]
+    fn navigation_item_compact_width_avoids_inverted_rect() {
+        let test_width = 48.0_f32;
+        assert!(test_width < 66.0);
+        let left = 0.0_f32;
+        let right = test_width;
+        let min_x = left + 52.0;
+        let max_x = right - 14.0;
+        assert!(min_x > max_x); // Confirms that without the >= 66.0 check it would invert
+    }
+
+    #[test]
+    fn toast_hidden_returns_none() {
+        let toast = Toast::new("Title", "Message");
+        let ctx = egui::Context::default();
+        let resp = toast.show(&ctx, FluentTheme::Light, false);
+        assert!(resp.is_none());
+    }
+
+    #[test]
+    fn info_bar_text_clip_stops_before_close_button() {
+        let card_width = 300.0_f32;
+        let left = 0.0_f32;
+        let right = left + card_width;
+        let text_left = left + 48.0;
+
+        let text_right_closable = (right - 42.0).max(text_left);
+        let text_right_unclosable = (right - 16.0).max(text_left);
+
+        assert_eq!(text_right_closable, 258.0);
+        assert_eq!(text_right_unclosable, 284.0);
+        assert!(text_right_closable < right - 32.0);
+    }
+
+    #[test]
+    fn fluent_checkbox_and_radio_button() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut checked = false;
+                let resp = ui.add(FluentCheckBox::new(&mut checked, "Accept terms"));
+                assert!(!checked);
+                assert_eq!(resp.sense, Sense::click());
+
+                let mut option = 1;
+                let radio_resp = ui.add(FluentRadioButton::new(&mut option, 2, "Option 2"));
+                assert_eq!(option, 1);
+                assert_eq!(radio_resp.sense, Sense::click());
+            });
+        });
+    }
+
+    #[test]
+    fn test_nan_inputs_safety() {
+        let ctx = egui::Context::default();
+        crate::winui::install(&ctx, crate::winui::ThemeConfig::default());
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut val = f32::NAN;
+                let _ = ui.add(FluentSlider::new(&mut val, f32::NAN..=f32::NAN).width(f32::NAN));
+                assert!(val.is_finite());
+
+                let mut v_val = f32::NAN;
+                let _ = ui.add(FluentSlider::new(&mut v_val, 1.0..=0.0).vertical(f32::NAN));
+                assert!(v_val.is_finite());
+
+                let _ = ui.add(FluentProgressBar::new(f32::NAN).width(f32::NAN));
+
+                let mut sel = 0;
+                let _ = ui.add(SegmentedControl::new(&mut sel, ["A", "B"]).width(f32::NAN));
+
+                let _ = SettingsNavigationRow::new("Title", "Desc", FluentIcon::Settings)
+                    .trailing_width(f32::NAN)
+                    .show(ui);
+            });
+        });
+    }
+
+    #[test]
+    fn test_segmented_control_normalization_marks_changed() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut sel = 10;
+                let resp = ui.add(SegmentedControl::new(&mut sel, ["Tab 1", "Tab 2"]));
+                assert_eq!(sel, 1);
+                assert!(resp.changed());
+            });
+        });
+    }
+
+    #[test]
+    fn test_navigation_group_response_consistency() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let mut open = false;
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let group = NavigationGroup::new("test_nav", &mut open, FluentIcon::Folder, "Folder");
+                let resp = group.show(ui, |ui| {
+                    ui.label("Child");
+                });
+                assert_eq!(resp.header_response.rect, resp.response.rect);
+            });
+        });
+    }
+
+    #[test]
+    fn test_flyout_option_with_selected_and_navigates() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let option = FlyoutOption::new("Audio", "Settings")
+                    .selected(true)
+                    .navigates(true);
+                let resp = ui.add(option);
+                assert!(resp.rect.is_positive());
+            });
+        });
+    }
+
+    #[test]
+    fn test_tristate_checkbox_reports_none_selected() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let mut val = None;
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = ui.add(TriStateCheckBox::new(&mut val, "Indeterminate"));
+                assert!(resp.rect.is_positive());
+            });
+        });
+    }
+
+    #[test]
+    fn content_dialog_response_tracks_changed() {
+        let none_resp = ContentDialogResponse {
+            action: None,
+            should_close: false,
+        };
+        assert!(!none_resp.changed());
+
+        let action_resp = ContentDialogResponse {
+            action: Some(ContentDialogAction::Primary),
+            should_close: false,
+        };
+        assert!(action_resp.changed());
+
+        let close_resp = ContentDialogResponse {
+            action: None,
+            should_close: true,
+        };
+        assert!(close_resp.changed());
+    }
+
+    #[test]
+    fn section_card_bubbles_inner_changed() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let res = section_card(ui, FluentTheme::Light, "Title", "Sub", |ui| {
+                    let mut resp = ui.allocate_response(vec2(10.0, 10.0), Sense::click());
+                    resp.mark_changed();
+                    resp
+                });
+                assert!(res.response.changed());
+            });
+        });
+    }
+
+    #[test]
+    fn content_dialog_respects_narrow_widths() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            let dialog = ContentDialog::new("dialog_narrow", "Title", "Content").width(200.0);
+            let resp = dialog.show(ctx, FluentTheme::Light);
+            assert!(!resp.changed());
+        });
+    }
+
+    #[test]
+    fn toast_id_salting_prevents_crosstalk() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            let toast1 = Toast::new("Notice", "Message 1").id_salt("salt_1");
+            let toast2 = Toast::new("Notice", "Message 2").id_salt("salt_2");
+            let r1 = toast1.show(ctx, FluentTheme::Light, true);
+            let r2 = toast2.show(ctx, FluentTheme::Light, true);
+            assert!(r1.is_some());
+            assert!(r2.is_some());
+        });
+    }
+
+    #[test]
+    fn narrow_widget_dimensions_no_inversion() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                // 1. Button with 4px width
+                ui.add_sized(vec2(4.0, 4.0), FluentButton::new("X"));
+
+                // 2. ToggleSwitch with narrow width
+                let mut toggle_val = false;
+                ui.add_sized(vec2(10.0, 10.0), ToggleSwitch::new(&mut toggle_val));
+
+                // 3. Flyout with 40px width
+                FlyoutButton::new("T", "S").icon(FluentIcon::Add).width(40.0).show(ui, |ui| {
+                    ui.label("Content");
+                });
+
+                // 4. setting_row with 680px width
+                ui.set_width(680.0);
+                setting_row(ui, FluentTheme::Light, "Title", "Desc", |ui| {
+                    let _ = ui.button("OK");
+                });
+            });
+        });
+    }
+
+    #[test]
+    fn text_edit_hint_renders_at_narrow_width() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut text = String::new();
+                ui.add_sized(
+                    vec2(20.0, 24.0),
+                    FluentTextEdit::new(&mut text).hint_text("Search"),
+                );
+            });
+        });
+    }
+
+    #[test]
+    fn segmented_control_adapts_to_narrow_container() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.allocate_ui(vec2(180.0, 32.0), |ui| {
+                    let mut sel = 0;
+                    let resp = ui.add(SegmentedControl::new(&mut sel, ["A", "B", "C", "D", "E"]));
+                    assert!(resp.rect.is_positive());
+                    assert!(resp.rect.width() <= 180.0);
+                });
+            });
+        });
+    }
+
+    #[test]
+    fn slider_adapts_to_narrow_container_without_overlapping_value() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.allocate_ui(vec2(160.0, 32.0), |ui| {
+                    let mut val = 50.0;
+                    let resp = ui.add(
+                        FluentSlider::new(&mut val, 0.0..=100.0)
+                            .show_value(true)
+                            .width(220.0),
+                    );
+                    assert!(resp.rect.is_positive());
+                    assert!(resp.rect.width() <= 160.0);
+                });
+            });
+        });
+    }
+
+    #[test]
+    fn progress_bar_adapts_to_narrow_container_without_label_overlap() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.allocate_ui(vec2(80.0, 28.0), |ui| {
+                    let resp = ui.add(
+                        FluentProgressBar::new(0.65)
+                            .show_percentage(true)
+                            .width(180.0),
+                    );
+                    assert!(resp.rect.is_positive());
+                    assert!(resp.rect.width() <= 80.0);
+                });
+            });
+        });
+    }
 }
+

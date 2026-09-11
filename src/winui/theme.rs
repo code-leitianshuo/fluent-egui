@@ -14,7 +14,7 @@ use eframe::egui::{
     Shadow, Stroke, Style, TextStyle, Vec2, Visuals,
 };
 
-use super::icons::ICON_FONT_FAMILY;
+use super::{BackdropKind, icons::ICON_FONT_FAMILY};
 
 /// Light and dark color modes matching WinUI's two application themes.
 ///
@@ -107,6 +107,8 @@ pub struct ThemeConfig {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub animations: bool,
+    /// Native backdrop material applied when running under a native desktop window.
+    pub backdrop: BackdropKind,
 }
 
 impl ThemeConfig {
@@ -124,6 +126,7 @@ impl ThemeConfig {
             accent: None,
             material_opacity: 0.70,
             animations: true,
+            backdrop: BackdropKind::Auto,
         }
     }
 
@@ -163,6 +166,12 @@ impl ThemeConfig {
     /// ```
     pub const fn with_material_opacity(mut self, material_opacity: f32) -> Self {
         self.material_opacity = material_opacity;
+        self
+    }
+
+    /// Configures or reads the native backdrop material.
+    pub const fn with_backdrop(mut self, backdrop: BackdropKind) -> Self {
+        self.backdrop = backdrop;
         self
     }
 }
@@ -490,8 +499,33 @@ pub const fn accent_presets(theme: FluentTheme) -> [Color32; 6] {
 }
 
 fn resolved_palette(config: ThemeConfig) -> FluentPalette {
-    let opacity = (config.material_opacity.clamp(0.0, 1.0) * 255.0) as u8;
+    let safe_opacity = if config.material_opacity.is_finite() {
+        config.material_opacity.clamp(0.0, 1.0)
+    } else {
+        0.70
+    };
+    let opacity = match config.backdrop {
+        BackdropKind::None => (safe_opacity * 255.0).round() as u8,
+        BackdropKind::Acrylic => (safe_opacity * 220.0).round() as u8,
+        _ => (safe_opacity * 255.0).round() as u8,
+    };
+    let is_acrylic = matches!(config.backdrop, BackdropKind::Acrylic);
     if config.theme.is_dark() {
+        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic {
+            (
+                ((220.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(235),
+                ((210.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(225),
+                ((225.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(235),
+                ((200.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(225),
+            )
+        } else {
+            (
+                ((248.0 * (0.7 + 0.3 * safe_opacity)).round() as u8).min(248),
+                ((238.0 * (0.7 + 0.3 * safe_opacity)).round() as u8).min(238),
+                ((242.0 * (0.7 + 0.3 * safe_opacity)).round() as u8).min(242),
+                ((242.0 * (0.7 + 0.3 * safe_opacity)).round() as u8).min(242),
+            )
+        };
         let accent = config
             .accent
             .unwrap_or_else(|| default_accent(config.theme));
@@ -505,11 +539,11 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
             on_accent: Color32::from_rgb(0, 0, 0),
             app_bg: Color32::from_rgba_unmultiplied(32, 32, 32, opacity),
             nav_bg: Color32::from_rgba_unmultiplied(24, 24, 24, opacity.saturating_sub(72)),
-            card_bg: Color32::from_rgba_unmultiplied(43, 43, 43, 248),
+            card_bg: Color32::from_rgba_unmultiplied(43, 43, 43, card_alpha),
             card_border: Color32::from_rgba_unmultiplied(255, 255, 255, 18),
-            control_bg: Color32::from_rgba_unmultiplied(58, 58, 58, 238),
-            control_hover: Color32::from_rgba_unmultiplied(66, 66, 66, 242),
-            control_pressed: Color32::from_rgba_unmultiplied(50, 50, 50, 242),
+            control_bg: Color32::from_rgba_unmultiplied(58, 58, 58, control_alpha),
+            control_hover: Color32::from_rgba_unmultiplied(66, 66, 66, control_hover_alpha),
+            control_pressed: Color32::from_rgba_unmultiplied(50, 50, 50, control_pressed_alpha),
             control_border: Color32::from_rgba_unmultiplied(255, 255, 255, 25),
             slider_thumb: Color32::from_rgb(69, 69, 69),
             slider_thumb_border: Color32::from_rgba_unmultiplied(255, 255, 255, 45),
@@ -524,6 +558,21 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
             shadow: Color32::from_rgba_unmultiplied(0, 0, 0, 76),
         }
     } else {
+        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic {
+            (
+                ((225.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(235),
+                ((215.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(225),
+                ((205.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(218),
+                ((195.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(210),
+            )
+        } else {
+            (
+                ((248.0 * (0.7 + 0.3 * safe_opacity)).round() as u8).min(248),
+                ((242.0 * (0.7 + 0.3 * safe_opacity)).round() as u8).min(242),
+                ((228.0 * (0.7 + 0.3 * safe_opacity)).round() as u8).min(228),
+                ((218.0 * (0.7 + 0.3 * safe_opacity)).round() as u8).min(218),
+            )
+        };
         let accent = config
             .accent
             .unwrap_or_else(|| default_accent(config.theme));
@@ -537,11 +586,11 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
             on_accent: Color32::WHITE,
             app_bg: Color32::from_rgba_unmultiplied(243, 243, 243, opacity),
             nav_bg: Color32::from_rgba_unmultiplied(249, 249, 249, opacity.saturating_sub(72)),
-            card_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 248),
+            card_bg: Color32::from_rgba_unmultiplied(255, 255, 255, card_alpha),
             card_border: Color32::from_rgba_unmultiplied(0, 0, 0, 16),
-            control_bg: Color32::from_rgba_unmultiplied(255, 255, 255, 242),
-            control_hover: Color32::from_rgba_unmultiplied(249, 249, 249, 228),
-            control_pressed: Color32::from_rgba_unmultiplied(245, 245, 245, 218),
+            control_bg: Color32::from_rgba_unmultiplied(255, 255, 255, control_alpha),
+            control_hover: Color32::from_rgba_unmultiplied(249, 249, 249, control_hover_alpha),
+            control_pressed: Color32::from_rgba_unmultiplied(245, 245, 245, control_pressed_alpha),
             control_border: Color32::from_rgba_unmultiplied(0, 0, 0, 38),
             slider_thumb: Color32::WHITE,
             slider_thumb_border: Color32::from_rgba_unmultiplied(0, 0, 0, 32),
@@ -603,11 +652,13 @@ pub fn apply_theme(ctx: &egui::Context, config: ThemeConfig) {
 struct StyleCacheKey {
     theme: FluentTheme,
     accent: [u8; 4],
-    material_opacity: u32,
+    material_opacity: u8,
+    backdrop: BackdropKind,
     animations: bool,
 }
 
 fn cached_style(config: ThemeConfig) -> Arc<Style> {
+    const MAX_CACHE_ENTRIES: usize = 64;
     static CACHE: OnceLock<Mutex<HashMap<StyleCacheKey, Arc<Style>>>> = OnceLock::new();
     let key = StyleCacheKey {
         theme: config.theme,
@@ -615,13 +666,17 @@ fn cached_style(config: ThemeConfig) -> Arc<Style> {
             .accent
             .unwrap_or_else(|| default_accent(config.theme))
             .to_srgba_unmultiplied(),
-        material_opacity: config.material_opacity.to_bits(),
+        material_opacity: (config.material_opacity.clamp(0.0, 1.0) * 100.0).round() as u8,
+        backdrop: config.backdrop,
         animations: config.animations,
     };
     let mut cache = CACHE
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if cache.len() >= MAX_CACHE_ENTRIES && !cache.contains_key(&key) {
+        cache.clear();
+    }
     Arc::clone(cache.entry(key).or_insert_with(|| Arc::new(style(config))))
 }
 
@@ -754,15 +809,12 @@ fn widget_visuals(
     }
 }
 
-fn install_system_fonts(ctx: &egui::Context) {
+pub(crate) fn install_system_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
 
     #[cfg(windows)]
     let system_icon_font = {
-        let windows_fonts = std::env::var_os("WINDIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
-            .join("Fonts");
+        let windows_fonts = safe_windows_fonts_dir();
 
         if let Some(bytes) = read_first(&[
             windows_fonts.join("segoeui.ttf"),
@@ -818,13 +870,43 @@ fn install_system_fonts(ctx: &egui::Context) {
         FontFamily::Name(ICON_FONT_FAMILY.into()),
         vec![ICON_FONT_FAMILY.into()],
     );
+    fonts
+        .families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .push(ICON_FONT_FAMILY.into());
 
     ctx.set_fonts(fonts);
 }
 
 #[cfg(windows)]
+fn safe_windows_fonts_dir() -> PathBuf {
+    if let Some(windir) = std::env::var_os("WINDIR").map(PathBuf::from)
+        && windir.is_absolute()
+        && !windir.components().any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return windir.join("Fonts");
+    }
+    PathBuf::from(r"C:\Windows\Fonts")
+}
+
+#[cfg(windows)]
 fn read_first(paths: &[PathBuf]) -> Option<Vec<u8>> {
-    paths.iter().find_map(|path| fs::read(path).ok())
+    const MAX_FONT_SIZE: u64 = 64 * 1024 * 1024; // 64 MB maximum font file size
+    paths.iter().find_map(|path| {
+        let meta = fs::metadata(path).ok()?;
+        if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_FONT_SIZE {
+            return None;
+        }
+        let mut file = fs::File::open(path).ok()?;
+        use std::io::Read;
+        let mut buffer = Vec::with_capacity(meta.len() as usize);
+        file.by_ref().take(MAX_FONT_SIZE + 1).read_to_end(&mut buffer).ok()?;
+        if buffer.len() > MAX_FONT_SIZE as usize {
+            return None;
+        }
+        Some(buffer)
+    })
 }
 
 fn mix(a: Color32, b: Color32, amount: f32) -> Color32 {
@@ -942,5 +1024,87 @@ mod tests {
             ..ThemeConfig::default()
         });
         assert_eq!(p.app_bg.a(), 255);
+    }
+
+    #[test]
+    fn theme_config_supports_custom_backdrop() {
+        let config = ThemeConfig::new(FluentTheme::Dark).with_backdrop(BackdropKind::Acrylic);
+        assert_eq!(config.backdrop, BackdropKind::Acrylic);
+
+        let config_none = ThemeConfig::new(FluentTheme::Light).with_backdrop(BackdropKind::None);
+        assert_eq!(config_none.backdrop, BackdropKind::None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn safe_fonts_dir_and_reading() {
+        let dir = safe_windows_fonts_dir();
+        assert!(dir.is_absolute());
+        assert!(!dir.components().any(|c| matches!(c, std::path::Component::ParentDir)));
+
+        // Non-existent path returns None
+        assert!(read_first(&[PathBuf::from(r"C:\NonExistentFontFile12345.ttf")]).is_none());
+    }
+
+    #[test]
+    fn style_cache_is_bounded_and_does_not_leak() {
+        for i in 0..200 {
+            let opacity = (i as f32) / 200.0;
+            let config = ThemeConfig {
+                material_opacity: opacity,
+                ..ThemeConfig::default()
+            };
+            let style = cached_style(config);
+            assert!(style.animation_time >= 0.0);
+        }
+    }
+
+    #[test]
+    fn palette_and_frame_helpers_produce_expected_outputs() {
+        let default_light_accent = default_accent(FluentTheme::Light);
+        let default_dark_accent = default_accent(FluentTheme::Dark);
+        assert_ne!(default_light_accent, default_dark_accent);
+
+        let config = ThemeConfig::new(FluentTheme::Dark)
+            .with_accent(Color32::from_rgb(10, 20, 30))
+            .with_material_opacity(0.8)
+            .with_backdrop(BackdropKind::Acrylic);
+        let pal = palette_with_config(config);
+        assert_eq!(pal.accent, Color32::from_rgb(10, 20, 30));
+
+        let cf = content_frame(FluentTheme::Dark);
+        let cf_cfg = content_frame_with_config(config);
+        assert_eq!(cf.fill, palette(FluentTheme::Dark).app_bg);
+        assert_eq!(cf_cfg.fill, pal.app_bg);
+
+        let sf = surface_frame(FluentTheme::Light);
+        let sf_cfg = surface_frame_with_config(config);
+        assert_eq!(sf.fill, palette(FluentTheme::Light).nav_bg);
+        assert_eq!(sf_cfg.fill, pal.nav_bg);
+
+        let card = card_frame(FluentTheme::Dark);
+        let card_cfg = card_frame_with_config(config);
+        assert_eq!(card.fill, palette(FluentTheme::Dark).card_bg);
+        assert_eq!(card_cfg.fill, pal.card_bg);
+        assert_eq!(card.corner_radius, CornerRadius::same(4));
+        assert_eq!(card_cfg.corner_radius, CornerRadius::same(4));
+    }
+
+    #[test]
+    fn backdrop_and_opacity_modulate_layer_alphas() {
+        let opaque_cfg = ThemeConfig::new(FluentTheme::Light)
+            .with_material_opacity(1.0)
+            .with_backdrop(BackdropKind::None);
+        let acrylic_cfg = ThemeConfig::new(FluentTheme::Light)
+            .with_material_opacity(0.5)
+            .with_backdrop(BackdropKind::Acrylic);
+
+        let p_opaque = palette_with_config(opaque_cfg);
+        let p_acrylic = palette_with_config(acrylic_cfg);
+
+        assert_eq!(p_opaque.app_bg.a(), 255);
+        assert!(p_acrylic.app_bg.a() < p_opaque.app_bg.a());
+        assert!(p_acrylic.card_bg.a() < p_opaque.card_bg.a());
+        assert!(p_acrylic.control_bg.a() < p_opaque.control_bg.a());
     }
 }

@@ -3,7 +3,7 @@ use std::time::Duration;
 use eframe::{App, CreationContext, Frame, NativeOptions, Renderer, egui};
 
 use super::{
-    BackdropKind, BackdropStatus, ThemeConfig, apply_theme, install, sync_window_backdrop,
+    BackdropStatus, ThemeConfig, apply_theme, install, sync_window_backdrop,
 };
 
 /// Rendering backend used by the native eframe shell.
@@ -97,7 +97,7 @@ pub fn native_options_with_backend(
             .with_title(title)
             .with_app_id("fluent-egui")
             .with_inner_size([1120.0, 760.0])
-            .with_min_inner_size([760.0, 560.0])
+            .with_min_inner_size([480.0, 360.0])
             .with_transparent(true)
             .with_decorations(true)
             .with_resizable(true)
@@ -232,7 +232,7 @@ where
         Box::new(move |cc| {
             install(&cc.egui_ctx, config);
             if let Some(window) = cc.winit_window() {
-                let _ = sync_window_backdrop(window, config.theme, BackdropKind::Mica);
+                let _ = sync_window_backdrop(window, config.theme, config.backdrop);
             }
             Ok(Box::new(FluentShell::new(creator(cc))))
         }),
@@ -256,7 +256,7 @@ pub fn apply_runtime_theme(
     frame
         .winit_window()
         .map_or(BackdropStatus::Unsupported, |window| {
-            sync_window_backdrop(window, config.theme, BackdropKind::Mica)
+            sync_window_backdrop(window, config.theme, config.backdrop)
         })
 }
 
@@ -265,12 +265,30 @@ struct FluentShell<A> {
     capture: Option<CaptureState>,
 }
 
+#[cfg(debug_assertions)]
+fn sanitize_screenshot_path(raw: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
+    let path = std::path::PathBuf::from(raw);
+    // Reject paths containing parent directory traversal
+    for comp in path.components() {
+        if matches!(comp, std::path::Component::ParentDir) {
+            return None;
+        }
+    }
+    // Extension must be safe image extension: png, jpg, jpeg
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if ext != "png" && ext != "jpg" && ext != "jpeg" {
+        return None;
+    }
+    Some(path)
+}
+
 impl<A> FluentShell<A> {
     fn new(app: A) -> Self {
-        Self {
-            app,
-            capture: std::env::var_os("WINUI_EGUI_SCREENSHOT").map(|path| CaptureState {
-                path: path.into(),
+        #[cfg(debug_assertions)]
+        let capture = std::env::var_os("WINUI_EGUI_SCREENSHOT")
+            .and_then(|raw| sanitize_screenshot_path(&raw))
+            .map(|path| CaptureState {
+                path,
                 frames: 0,
                 requested: false,
                 started: std::time::Instant::now(),
@@ -278,8 +296,11 @@ impl<A> FluentShell<A> {
                     .ok()
                     .and_then(|value| value.parse::<u64>().ok())
                     .map_or(Duration::ZERO, Duration::from_millis),
-            }),
-        }
+            });
+        #[cfg(not(debug_assertions))]
+        let capture = None;
+
+        Self { app, capture }
     }
 }
 
@@ -305,21 +326,25 @@ impl<A: App> App for FluentShell<A> {
                 })
             });
             if let Some(image) = screenshot {
-                let rgba = image
-                    .pixels
-                    .iter()
-                    .flat_map(|pixel| pixel.to_array())
-                    .collect::<Vec<_>>();
-                if let Some(parent) = capture.path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
+                let w = image.size[0];
+                let h = image.size[1];
+                if w > 0 && h > 0 && w <= 8192 && h <= 8192 {
+                    let rgba = image
+                        .pixels
+                        .iter()
+                        .flat_map(|pixel| pixel.to_array())
+                        .collect::<Vec<_>>();
+                    if let Some(parent) = capture.path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    let _ = image::save_buffer(
+                        &capture.path,
+                        &rgba,
+                        w as u32,
+                        h as u32,
+                        image::ColorType::Rgba8,
+                    );
                 }
-                let _ = image::save_buffer(
-                    &capture.path,
-                    &rgba,
-                    image.size[0] as u32,
-                    image.size[1] as u32,
-                    image::ColorType::Rgba8,
-                );
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 self.capture = None;
             }
@@ -387,4 +412,22 @@ mod tests {
         #[cfg(all(not(feature = "glow"), feature = "wgpu"))]
         assert_eq!(RenderBackend::default(), RenderBackend::Wgpu);
     }
+
+    #[test]
+    fn test_screenshot_path_sanitization() {
+        use std::ffi::OsStr;
+        assert!(sanitize_screenshot_path(OsStr::new("../evil.png")).is_none());
+        assert!(sanitize_screenshot_path(OsStr::new("foo/../../bar.png")).is_none());
+        assert!(sanitize_screenshot_path(OsStr::new("safe/path/image.exe")).is_none());
+        assert!(sanitize_screenshot_path(OsStr::new("safe/path/image.bat")).is_none());
+        assert!(sanitize_screenshot_path(OsStr::new("safe/image.png")).is_some());
+        assert!(sanitize_screenshot_path(OsStr::new("capture.jpg")).is_some());
+    }
+
+    #[test]
+    fn native_options_compact_min_inner_size() {
+        let opts = native_options("Fluent App");
+        assert_eq!(opts.viewport.min_inner_size, Some(egui::vec2(480.0, 360.0)));
+    }
 }
+

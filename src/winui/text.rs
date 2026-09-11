@@ -1,5 +1,5 @@
 use eframe::egui::{
-    self, Align, Align2, InnerResponse, Layout, Margin, Response, Sense, Ui, Widget, pos2, vec2,
+    self, Align, Align2, Layout, Margin, Response, Sense, Ui, Widget, pos2, vec2,
 };
 
 use super::fluent_text_edit;
@@ -31,6 +31,8 @@ pub struct AutoSuggestResponse {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub chosen: Option<String>,
+    /// Whether the suggestion popup is currently open.
+    pub is_open: bool,
 }
 
 /// A single-line search field with a filtered suggestion popup.
@@ -104,26 +106,61 @@ impl<'a> AutoSuggestBox<'a> {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(self, ui: &mut Ui) -> AutoSuggestResponse {
+        let width = self.width.max(0.0);
         let response = ui.add_sized(
-            [self.width, 32.0],
+            [width, 32.0],
             fluent_text_edit(self.text).hint_text(self.hint_text),
         );
-        let query = self.text.trim().to_lowercase();
-        let matches = self
-            .suggestions
-            .iter()
-            .filter(|item| query.is_empty() || item.to_lowercase().contains(&query))
-            .take(8)
-            .cloned()
-            .collect::<Vec<_>>();
+        let query = self.text.trim();
+        let matches = if query.is_empty() {
+            self.suggestions.iter().take(8).cloned().collect::<Vec<_>>()
+        } else {
+            let query_lower = query.to_lowercase();
+            let query_is_ascii = query.is_ascii();
+            self.suggestions
+                .iter()
+                .take(4096)
+                .filter(|item| {
+                    if item.len() < query.len() {
+                        return false;
+                    }
+                    if query_is_ascii && item.is_ascii() {
+                        item.to_ascii_lowercase().contains(&query_lower)
+                    } else {
+                        item.to_lowercase().contains(&query_lower)
+                    }
+                })
+                .take(8)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+
+        let open_id = response.id.with("autosuggest_open");
+        let initial_open: bool = ui.data_mut(|d| d.get_temp(open_id)).unwrap_or(false);
+        let mut is_open = initial_open;
+
+        let escape_pressed = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        if escape_pressed || matches.is_empty() {
+            is_open = false;
+        } else if response.has_focus() {
+            is_open = true;
+        }
+
         let mut chosen = None;
-        egui::Popup::from_response(&response)
-            .open(response.has_focus() && !matches.is_empty())
-            .width(self.width)
+        let mut close_popup = false;
+
+        let popup_response = egui::Popup::from_response(&response)
+            .open(is_open)
+            .width(width)
             .gap(2.0)
-            .frame(egui::Frame::popup(ui.style()).inner_margin(Margin::same(4)))
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .frame(
+                egui::Frame::popup(ui.style())
+                    .corner_radius(8)
+                    .inner_margin(Margin::same(4)),
+            )
             .show(|ui| {
-                ui.set_min_width(self.width - 8.0);
+                ui.set_min_width((width - 8.0).max(0.0));
                 for suggestion in matches {
                     let (rect, item) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
@@ -131,21 +168,46 @@ impl<'a> AutoSuggestBox<'a> {
                         ui.painter()
                             .rect_filled(rect, 4, ui.visuals().faint_bg_color);
                     }
-                    ui.painter().text(
-                        pos2(rect.left() + 10.0, rect.center().y - 0.5),
-                        Align2::LEFT_CENTER,
-                        &suggestion,
-                        egui::TextStyle::Body.resolve(ui.style()),
-                        ui.visuals().text_color(),
-                    );
+                    let text_clip = rect.shrink2(vec2(10.0, 0.0));
+                    if text_clip.is_positive() {
+                        ui.painter()
+                            .with_clip_rect(text_clip.intersect(ui.clip_rect()))
+                            .text(
+                                pos2(rect.left() + 10.0, rect.center().y - 0.5),
+                                Align2::LEFT_CENTER,
+                                &suggestion,
+                                egui::TextStyle::Body.resolve(ui.style()),
+                                ui.visuals().text_color(),
+                            );
+                    }
                     if item.clicked() {
                         *self.text = suggestion.clone();
                         chosen = Some(suggestion);
+                        close_popup = true;
                         ui.close();
                     }
                 }
             });
-        AutoSuggestResponse { response, chosen }
+
+        if let Some(r) = popup_response {
+            if r.response.clicked_elsewhere() || close_popup {
+                is_open = false;
+            }
+        } else if !response.has_focus() {
+            is_open = false;
+        }
+
+        ui.data_mut(|d| d.insert_temp(open_id, is_open));
+
+        let mut response = response;
+        if chosen.is_some() || (initial_open && !is_open && escape_pressed) {
+            response.mark_changed();
+        }
+        AutoSuggestResponse {
+            response,
+            chosen,
+            is_open,
+        }
     }
 }
 
@@ -154,8 +216,8 @@ impl<'a> AutoSuggestBox<'a> {
 /// # Examples
 ///
 /// ```
-/// let theme = fluent_egui::winui::FluentTheme::Light;
-/// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+/// let mut text = String::new();
+/// let box_widget = fluent_egui::winui::PasswordBox::new(&mut text).mask_char('*');
 /// ```
 pub struct PasswordBox<'a> {
     text: &'a mut String,
@@ -224,9 +286,9 @@ impl<'a> PasswordBox<'a> {
 
 impl Widget for PasswordBox<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let _mask_char = self.mask_char;
         fluent_text_edit(self.text)
             .password(!self.reveal)
+            .mask_char(Some(self.mask_char))
             .hint_text(self.hint_text)
             .ui(ui)
     }
@@ -292,10 +354,12 @@ impl<'a> RichEditBox<'a> {
 
 impl Widget for RichEditBox<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
+        let desired_rows = self.desired_rows.clamp(1, 512);
+        let height = (desired_rows.max(2) as f32 * 22.0).min(16384.0);
         ui.add_sized(
-            [self.width, self.desired_rows.max(2) as f32 * 22.0],
+            [self.width.clamp(0.0, 16384.0), height],
             egui::TextEdit::multiline(self.text)
-                .desired_rows(self.desired_rows)
+                .desired_rows(desired_rows)
                 .margin(Margin::symmetric(10, 7)),
         )
     }
@@ -360,7 +424,7 @@ impl RichTextBlock {
 impl Widget for RichTextBlock {
     fn ui(self, ui: &mut Ui) -> Response {
         ui.allocate_ui_with_layout(
-            vec2(self.width, 0.0),
+            vec2(self.width.max(0.0), 0.0),
             Layout::left_to_right(Align::Min),
             |ui| ui.add(egui::Label::new(self.text).wrap()),
         )
@@ -376,6 +440,45 @@ impl Widget for RichTextBlock {
 /// let theme = fluent_egui::winui::FluentTheme::Light;
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
-pub fn text_box(ui: &mut Ui, text: &mut String, width: f32) -> InnerResponse<Response> {
-    ui.horizontal(|ui| ui.add_sized([width, 32.0], fluent_text_edit(text)))
+pub fn text_box(ui: &mut Ui, text: &mut String, width: f32) -> Response {
+    ui.add_sized([width.max(0.0), 32.0], fluent_text_edit(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn password_box_preserves_custom_mask_char() {
+        let mut password = "secret_password".to_string();
+        let box_widget = PasswordBox::new(&mut password).mask_char('#');
+        assert_eq!(box_widget.mask_char, '#');
+        assert!(!box_widget.reveal);
+    }
+
+    #[test]
+    fn auto_suggest_reports_open_status() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let mut text = String::new();
+        let suggestions = vec!["Apple".to_string(), "Banana".to_string()];
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = AutoSuggestBox::new(&mut text, &suggestions).show(ui);
+                assert!(!resp.is_open);
+                assert!(resp.chosen.is_none());
+            });
+        });
+    }
+
+    #[test]
+    fn text_box_returns_direct_response_and_clamps_negative_width() {
+        let ctx = egui::Context::default();
+        let mut text = "sample".to_string();
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let resp = text_box(ui, &mut text, -100.0);
+            assert!(!resp.rect.is_negative());
+            assert!(resp.rect.width() >= 0.0);
+        });
+    }
 }

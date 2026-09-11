@@ -5,9 +5,10 @@ use std::{fmt::Debug, hash::Hash, ops::RangeInclusive};
 use eframe::egui::{self, InnerResponse, Response, Ui, Widget};
 
 use super::{
-    FluentButton, FluentIcon, FluentProgressBar, FluentSlider, FluentTextEdit, FluentTheme,
-    GalleryExample, GalleryPageHeader, GalleryPageHeaderResponse, IconButton, PasswordBox,
-    SegmentedControl, ToggleSwitch, combo_option, fluent_combo_box, section_card, setting_row,
+    FluentButton, FluentCheckBox, FluentIcon, FluentProgressBar, FluentRadioButton, FluentSlider,
+    FluentTextEdit, FluentTheme, GalleryExample, GalleryPageHeader, GalleryPageHeaderResponse,
+    IconButton, PasswordBox, SegmentedControl, ToggleSwitch, combo_option, fluent_combo_box,
+    section_card, setting_row,
 };
 
 /// A WinUI-oriented view over an [`egui::Ui`].
@@ -258,6 +259,35 @@ impl<'a> FluentUi<'a> {
         self.ui.add(SegmentedControl::new(selected, labels))
     }
 
+    /// Adds a standard 2-state WinUI checkbox.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn checkbox(&mut self, checked: &mut bool, text: impl Into<String>) -> Response {
+        self.ui.add(FluentCheckBox::new(checked, text))
+    }
+
+    /// Adds a standard WinUI radio button.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn radio_value<T: PartialEq + Clone>(
+        &mut self,
+        current: &mut T,
+        value: T,
+        text: impl Into<String>,
+    ) -> Response {
+        self.ui.add(FluentRadioButton::new(current, value, text))
+    }
+
     /// Adds a WinUI ComboBox. The returned response is marked changed after a new selection.
     ///
     /// # Examples
@@ -275,9 +305,11 @@ impl<'a> FluentUi<'a> {
         if options.is_empty() {
             return self.ui.add_enabled(false, FluentButton::new("No options"));
         }
-        *selected = (*selected).min(options.len() - 1);
+        let initial_selected = *selected;
+        let normalized = (*selected).min(options.len() - 1);
+        *selected = normalized;
+        let mut changed = initial_selected != normalized;
         let selected_text = options[*selected].as_ref().to_owned();
-        let mut changed = false;
         let mut response = fluent_combo_box(id_source, selected_text)
             .show_ui(self.ui, |ui| {
                 for (index, option) in options.iter().enumerate() {
@@ -360,7 +392,7 @@ impl<'a> FluentUi<'a> {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn card<R>(
+    pub fn card<R: 'static>(
         &mut self,
         title: impl Into<String>,
         subtitle: impl Into<String>,
@@ -381,7 +413,7 @@ impl<'a> FluentUi<'a> {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn example<R>(
+    pub fn example<R: 'static>(
         &mut self,
         title: impl Into<String>,
         add_contents: impl FnOnce(&mut FluentUi<'_>) -> R,
@@ -506,3 +538,73 @@ impl WinUiExt for Ui {
         add_contents(&mut fluent)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui;
+
+    #[test]
+    fn fluent_ui_composition_and_widgets() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.winui(|ui| {
+                    assert_eq!(ui.theme(), if ui.visuals().dark_mode { FluentTheme::Dark } else { FluentTheme::Light });
+                    let _ = ui.button("Button");
+                    let _ = ui.accent_button("Accent");
+                    let _ = ui.subtle_button("Subtle");
+                    let _ = ui.icon_button(FluentIcon::Check);
+                    let _ = ui.button_with("Custom", |b| b.icon(FluentIcon::Add));
+
+                    let mut text = "hello".to_string();
+                    let _ = ui.text_box(&mut text);
+                    let _ = ui.text_box_hint(&mut text, "hint");
+
+                    let mut val = 50.0;
+                    let _ = ui.slider(&mut val, 0.0..=100.0);
+                    let _ = ui.slider_with(&mut val, 0.0..=100.0, |s| s.show_value(true));
+
+                    let _ = ui.progress(0.75);
+
+                    let mut selected = 0;
+                    let _ = ui.segmented(&mut selected, ["Tab A", "Tab B"]);
+
+                    let mut checked = true;
+                    let _ = ui.checkbox(&mut checked, "Checked");
+
+                    let mut radio = 1;
+                    let _ = ui.radio_value(&mut radio, 1, "Radio 1");
+
+                    let mut combo_idx = 0;
+                    let _ = ui.select("combo_easy", &mut combo_idx, &["Option 1", "Option 2"]);
+
+                    let _ = ui.row(|ui| {
+                        let _ = ui.button("Row Item");
+                    });
+                    let _ = ui.column(|ui| {
+                        let _ = ui.button("Column Item");
+                    });
+                    let _ = ui.wrap(|ui| {
+                        let _ = ui.button("Wrap Item");
+                    });
+                    let _ = ui.card("Card Title", "Card Subtitle", |ui| {
+                        let _ = ui.button("Card Inner");
+                    });
+                    let _ = ui.example("Example Title", |ui| {
+                        let _ = ui.button("Example Inner");
+                    });
+                    let _ = ui.setting("Setting Title", "Setting Desc", |ui| {
+                        let _ = ui.button("Setting Control");
+                    });
+                });
+
+                ui.winui_with_theme(FluentTheme::Dark, |ui| {
+                    assert_eq!(ui.theme(), FluentTheme::Dark);
+                });
+            });
+        });
+    }
+}
+

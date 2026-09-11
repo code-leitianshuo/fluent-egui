@@ -1,6 +1,6 @@
 [package]
 name = "fluent-egui"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Fluent 2 design system implementation for the egui immediate-mode GUI library. "
 license = "MIT OR Apache-2.0"
@@ -83,7 +83,7 @@ winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 wgpu = { version = "29.0.4", optional = true, default-features = false, features = ["dx12", "metal", "vulkan"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_Controls"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging"] }
 windows = { version = "0.62.2", optional = true, features = ["Foundation_Metadata", "Media_Capture", "Media_Playback", "Storage_Pickers", "Win32_System_Com", "Win32_System_WinRT", "Win32_UI_Shell"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

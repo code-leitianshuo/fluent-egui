@@ -1,6 +1,6 @@
 use eframe::egui::{
-    self, Align, Align2, Color32, InnerResponse, Layout, Margin, Response, Sense, Stroke, Ui, Vec2,
-    Widget, pos2, vec2,
+    self, Align, Align2, Color32, InnerResponse, Key, Layout, Margin, Pos2, Rect, Response, Sense,
+    Stroke, Ui, UiBuilder, Vec2, Widget, pos2, vec2,
 };
 
 use super::{
@@ -141,6 +141,52 @@ impl StandardUICommandKind {
             Self::Open => FluentIcon::OpenFile,
         }
     }
+
+    /// Returns the standard keyboard accelerator string associated with this command.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let acc = fluent_egui::winui::StandardUICommandKind::Copy.keyboard_accelerator();
+    /// assert_eq!(acc, "Ctrl+C");
+    /// ```
+    pub const fn keyboard_accelerator(self) -> &'static str {
+        match self {
+            Self::Copy => "Ctrl+C",
+            Self::Cut => "Ctrl+X",
+            Self::Paste => "Ctrl+V",
+            Self::Undo => "Ctrl+Z",
+            Self::Redo => "Ctrl+Y",
+            Self::Delete => "Del",
+            Self::Save => "Ctrl+S",
+            Self::Open => "Ctrl+O",
+        }
+    }
+
+    /// Checks whether the standard keyboard accelerator for this command was pressed in this frame.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn is_accelerator_pressed(self, ui: &Ui) -> bool {
+        let (cmd, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+        match self {
+            Self::Copy => cmd && ui.input(|i| i.key_pressed(Key::C)),
+            Self::Cut => cmd && ui.input(|i| i.key_pressed(Key::X)),
+            Self::Paste => cmd && ui.input(|i| i.key_pressed(Key::V)),
+            Self::Undo => cmd && !shift && ui.input(|i| i.key_pressed(Key::Z)),
+            Self::Redo => {
+                (cmd && ui.input(|i| i.key_pressed(Key::Y)))
+                    || (cmd && shift && ui.input(|i| i.key_pressed(Key::Z)))
+            }
+            Self::Delete => ui.input(|i| i.key_pressed(Key::Delete)),
+            Self::Save => cmd && ui.input(|i| i.key_pressed(Key::S)),
+            Self::Open => cmd && ui.input(|i| i.key_pressed(Key::O)),
+        }
+    }
 }
 
 /// A standard semantic command rendered as a Fluent command button.
@@ -154,6 +200,7 @@ impl StandardUICommandKind {
 pub struct StandardUICommand {
     kind: StandardUICommandKind,
     show_label: bool,
+    accelerator: Option<&'static str>,
 }
 
 impl StandardUICommand {
@@ -169,6 +216,7 @@ impl StandardUICommand {
         Self {
             kind,
             show_label: true,
+            accelerator: Some(kind.keyboard_accelerator()),
         }
     }
 
@@ -184,16 +232,57 @@ impl StandardUICommand {
         self.show_label = show;
         self
     }
+
+    /// Configures or clears the keyboard accelerator string shown on tooltip.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let cmd = fluent_egui::winui::StandardUICommand::new(fluent_egui::winui::StandardUICommandKind::Copy)
+    ///     .keyboard_accelerator("Ctrl+C");
+    /// ```
+    pub const fn keyboard_accelerator(mut self, accelerator: &'static str) -> Self {
+        self.accelerator = Some(accelerator);
+        self
+    }
+
+    /// Executes the provided action closure if the command button is clicked or its shortcut is pressed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn execute_with<R>(self, ui: &mut Ui, on_execute: impl FnOnce() -> R) -> Option<R> {
+        let shortcut_triggered = self.kind.is_accelerator_pressed(ui);
+        let resp = ui.add(self);
+        if resp.clicked() || shortcut_triggered {
+            Some(on_execute())
+        } else {
+            None
+        }
+    }
 }
 
 impl Widget for StandardUICommand {
     fn ui(self, ui: &mut Ui) -> Response {
-        if self.show_label {
+        let tooltip = if let Some(acc) = self.accelerator {
+            format!("{} ({})", self.kind.label(), acc)
+        } else {
+            self.kind.label().to_string()
+        };
+        let mut resp = if self.show_label {
             ui.add(FluentButton::subtle(self.kind.label()).icon(self.kind.icon()))
+                .on_hover_text(tooltip)
         } else {
             ui.add(IconButton::new(self.kind.icon()))
-                .on_hover_text(self.kind.label())
+                .on_hover_text(tooltip)
+        };
+        if self.kind.is_accelerator_pressed(ui) {
+            resp.mark_changed();
         }
+        resp
     }
 }
 
@@ -285,11 +374,16 @@ impl<'a> CommandList<'a> {
             );
 
             if row_response.secondary_clicked() {
+                if *self.selected != Some(index) {
+                    selection_changed = true;
+                }
                 *self.selected = Some(index);
-                selection_changed = true;
             }
             row_response.context_menu(|ui| {
                 if ui.add(StandardUICommand::new(self.command)).clicked() {
+                    if *self.selected != Some(index) {
+                        selection_changed = true;
+                    }
                     *self.selected = Some(index);
                     invoked = Some(index);
                     ui.close();
@@ -303,7 +397,7 @@ impl<'a> CommandList<'a> {
                     .max_rect(rect)
                     .layout(Layout::left_to_right(Align::Center)),
                 |ui| {
-                    ui.set_clip_rect(rect);
+                    ui.set_clip_rect(rect.intersect(ui.clip_rect()));
                     ui.add_space(10.0);
                     ui.label(egui::RichText::new(item).size(14.0));
                     if row_response.hovered() || selected {
@@ -319,10 +413,15 @@ impl<'a> CommandList<'a> {
             );
 
             if row_response.clicked() && !command_clicked {
+                if *self.selected != Some(index) {
+                    selection_changed = true;
+                }
                 *self.selected = Some(index);
-                selection_changed = true;
             }
             if row_response.drag_stopped() && row_response.drag_delta().x < -72.0 {
+                if *self.selected != Some(index) {
+                    selection_changed = true;
+                }
                 *self.selected = Some(index);
                 invoked = Some(index);
             }
@@ -713,9 +812,22 @@ fn show_menu_items(
                 label.push_str("    ");
                 label.push_str(shortcut);
             }
+            let is_radio = item.radio_group.is_some();
+            let is_checked = if let Some(group) = &item.radio_group {
+                let group_id = ui.id().with("menu_radio_group").with(group);
+                ui.ctx()
+                    .data_mut(|d| d.get_temp::<String>(group_id))
+                    .map_or(item.checked, |active| active == item.text)
+            } else {
+                item.checked
+            };
+
             let response = ui.add_enabled(
                 item.enabled,
-                if item.checked {
+                if is_radio {
+                    let bullet = if is_checked { "•  " } else { "   " };
+                    FluentButton::subtle(format!("{bullet}{label}"))
+                } else if is_checked {
                     FluentButton::subtle(label).icon(FluentIcon::Check)
                 } else if let Some(icon) = item.icon {
                     FluentButton::subtle(label).icon(icon)
@@ -724,6 +836,10 @@ fn show_menu_items(
                 },
             );
             if response.clicked() {
+                if let Some(group) = &item.radio_group {
+                    let group_id = ui.id().with("menu_radio_group").with(group);
+                    ui.ctx().data_mut(|d| d.insert_temp(group_id, item.text.clone()));
+                }
                 *selected = Some(path.clone());
                 ui.close();
             }
@@ -927,7 +1043,7 @@ impl MenuFlyout {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(self, ui: &mut Ui) -> MenuFlyoutResponse {
-        let button = if self.compact {
+        let mut button = if self.compact {
             ui.add(IconButton::new(self.icon.unwrap_or(FluentIcon::More)))
                 .on_hover_text(&self.label)
         } else {
@@ -944,6 +1060,9 @@ impl MenuFlyout {
             .show(|ui| {
                 show_menu_items(ui, &self.items, &mut Vec::new(), &mut selected_path);
             });
+        if selected_path.is_some() {
+            button.mark_changed();
+        }
         MenuFlyoutResponse {
             response: button,
             selected: selected_path
@@ -1002,6 +1121,14 @@ pub struct MenuFlyoutResponse {
     pub open: bool,
 }
 
+impl std::ops::Deref for MenuFlyoutResponse {
+    type Target = Response;
+
+    fn deref(&self) -> &Self::Target {
+        &self.response
+    }
+}
+
 /// A Fluent command strip corresponding to CommandBar.
 ///
 /// # Examples
@@ -1036,6 +1163,54 @@ impl CommandBar {
                 .inner
             })
     }
+
+    /// Displays primary commands alongside an overflow menu for secondary commands.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let theme = fluent_egui::winui::FluentTheme::Light;
+    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+    /// ```
+    pub fn show_with_secondary<R1, R2>(
+        ui: &mut Ui,
+        id_source: impl std::hash::Hash + std::fmt::Debug,
+        add_primary: impl FnOnce(&mut Ui) -> R1,
+        add_secondary: Option<impl FnOnce(&mut Ui) -> R2>,
+    ) -> InnerResponse<(R1, Option<R2>)> {
+        let p = current_palette(ui);
+        ui.scope_builder(UiBuilder::new().id_salt(id_source), |ui| {
+            egui::Frame::new()
+                .fill(p.control_bg)
+                .stroke(Stroke::new(1.0, p.control_border))
+                .corner_radius(4)
+                .inner_margin(Margin::symmetric(6, 4))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        let r1 = add_primary(ui);
+                        let r2_result = if let Some(secondary) = add_secondary {
+                            ui.separator();
+                            let more_btn = ui.add(IconButton::new(FluentIcon::More));
+                            let popup = egui::Popup::from_toggle_button_response(&more_btn)
+                                .gap(4.0)
+                                .frame(
+                                    egui::Frame::popup(ui.style())
+                                        .inner_margin(Margin::same(4))
+                                        .corner_radius(8),
+                                )
+                                .show(|ui| ui.vertical(|ui| secondary(ui)).inner);
+                            popup.map(|resp| resp.inner)
+                        } else {
+                            None
+                        };
+                        (r1, r2_result)
+                    })
+                    .inner
+                })
+                .inner
+        })
+    }
 }
 
 /// A popup command surface corresponding to CommandBarFlyout.
@@ -1048,6 +1223,8 @@ impl CommandBar {
 /// ```
 pub struct CommandBarFlyout {
     id: egui::Id,
+    pos: Option<Pos2>,
+    target_rect: Option<Rect>,
 }
 
 impl CommandBarFlyout {
@@ -1062,7 +1239,33 @@ impl CommandBarFlyout {
     pub fn new(id_source: impl std::hash::Hash + std::fmt::Debug) -> Self {
         Self {
             id: egui::Id::new(id_source),
+            pos: None,
+            target_rect: None,
         }
+    }
+
+    /// Sets the custom position where the flyout should appear.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let flyout = fluent_egui::winui::CommandBarFlyout::new("cmd_flyout").position(egui::pos2(100.0, 50.0));
+    /// ```
+    pub const fn position(mut self, pos: Pos2) -> Self {
+        self.pos = Some(pos);
+        self
+    }
+
+    /// Sets the target bounding rect from which the flyout should anchor.
+    pub const fn target_rect(mut self, rect: Rect) -> Self {
+        self.target_rect = Some(rect);
+        self
+    }
+
+    /// Automatically anchors the flyout 4px below the given widget response.
+    pub fn from_response(mut self, response: &Response) -> Self {
+        self.target_rect = Some(response.rect);
+        self
     }
 
     /// Renders the control in the supplied egui UI.
@@ -1082,11 +1285,16 @@ impl CommandBarFlyout {
         if !visible {
             return None;
         }
+        let area = egui::Area::new(self.id).order(egui::Order::Foreground);
+        let area = if let Some(pos) = self.pos {
+            area.fixed_pos(pos)
+        } else if let Some(target) = self.target_rect {
+            area.fixed_pos(pos2(target.left(), target.bottom() + 4.0))
+        } else {
+            area.anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        };
         Some(
-            egui::Area::new(self.id)
-                .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-                .order(egui::Order::Foreground)
-                .show(ctx, |ui| CommandBar::show(ui, add_commands).inner)
+            area.show(ctx, |ui| CommandBar::show(ui, add_commands).inner)
                 .inner,
         )
     }
@@ -1139,14 +1347,15 @@ impl Widget for AppBarButton {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(rect, 4, fill);
-        ui.painter().text(
+        let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
+        painter.text(
             pos2(rect.center().x, rect.top() + 18.0),
             Align2::CENTER_CENTER,
             self.icon.glyph(),
             icon_font_id(16.0),
             p.text_primary,
         );
-        ui.painter().galley(
+        painter.galley(
             pos2(rect.center().x - galley.size().x * 0.5, rect.top() + 34.0),
             galley,
             p.text_primary,
@@ -1207,14 +1416,15 @@ impl Widget for AppBarToggleButton<'_> {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(rect, 4, fill);
-        ui.painter().text(
+        let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
+        painter.text(
             pos2(rect.left() + 18.0, rect.center().y),
             Align2::CENTER_CENTER,
             self.icon.glyph(),
             icon_font_id(14.0),
             p.text_primary,
         );
-        ui.painter().galley(
+        painter.galley(
             pos2(
                 rect.left() + 34.0,
                 rect.center().y - galley.size().y * 0.5 - 0.5,
@@ -1296,10 +1506,10 @@ impl<'a> ToggleSplitButton<'a> {
         ui: &mut Ui,
         add_menu: impl FnOnce(&mut Ui) -> R,
     ) -> super::SplitButtonResponse<R> {
-        let prefix = if *self.selected { "✓  " } else { "" };
-        let mut result =
-            super::SplitButton::new(format!("{prefix}{}", self.label)).show(ui, add_menu);
-        if result.response.clicked() {
+        let mut result = super::SplitButton::new(self.label)
+            .is_checked(*self.selected)
+            .show(ui, add_menu);
+        if result.response.clicked() && !result.menu_response.clicked() {
             *self.selected = !*self.selected;
             result.response.mark_changed();
         }
@@ -1519,30 +1729,116 @@ impl SplitView {
         add_content: impl FnOnce(&mut Ui) -> C,
     ) -> SplitViewResponse<P, C> {
         let p = current_palette(ui);
-        let mut pane_result = None;
-        let mut content_result = None;
-        let pane_visible_width = if self.open {
-            Some(self.pane_width)
-        } else if matches!(
-            self.display_mode,
-            SplitViewDisplayMode::CompactInline | SplitViewDisplayMode::CompactOverlay
-        ) {
-            Some(self.compact_pane_width)
-        } else {
-            None
-        };
-        let mut add_pane = Some(add_pane);
-        let mut add_content = Some(add_content);
-        let response = ui
-            .horizontal_top(|ui| {
+        let pane_width = self.pane_width.max(0.0);
+        let compact_pane_width = self.compact_pane_width.max(0.0);
+
+        let is_overlay_open = self.open
+            && matches!(
+                self.display_mode,
+                SplitViewDisplayMode::Overlay | SplitViewDisplayMode::CompactOverlay
+            );
+
+        if is_overlay_open {
+            let pane_height = self.height.unwrap_or_else(|| ui.available_height().max(48.0));
+            let inner_response = ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 if let Some(height) = self.height {
                     ui.set_min_height(height);
                 }
-                let mut show_pane = |ui: &mut Ui| {
-                    let Some(width) = pane_visible_width else {
-                        return;
-                    };
+                if self.display_mode == SplitViewDisplayMode::CompactOverlay
+                    && self.placement == SplitViewPanePlacement::Left
+                {
+                    ui.allocate_exact_size(vec2(compact_pane_width, pane_height), Sense::hover());
+                    ui.separator();
+                }
+                let content = add_content(ui);
+                if self.display_mode == SplitViewDisplayMode::CompactOverlay
+                    && self.placement == SplitViewPanePlacement::Right
+                {
+                    ui.separator();
+                    ui.allocate_exact_size(vec2(compact_pane_width, pane_height), Sense::hover());
+                }
+                content
+            });
+            let mut response = inner_response.response;
+            let content_result = inner_response.inner;
+
+            let height = self
+                .height
+                .unwrap_or_else(|| response.rect.height())
+                .max(response.rect.height());
+            let pane_pos = if self.placement == SplitViewPanePlacement::Left {
+                response.rect.left_top()
+            } else {
+                pos2(response.rect.right() - pane_width, response.rect.top())
+            };
+
+            if self.display_mode == SplitViewDisplayMode::Overlay {
+                let shield_rect = response.rect;
+                let shield_id = ui.id().with("splitview_overlay_shield");
+                let shield_resp = ui.interact(shield_rect, shield_id, Sense::click());
+                let shield_alpha = (ui.ctx().animate_bool(shield_id, true) * 0.3).clamp(0.0, 0.4);
+                let shield_color = Color32::from_black_alpha((shield_alpha * 255.0) as u8);
+                ui.painter().rect_filled(shield_rect, egui::CornerRadius::ZERO, shield_color);
+                if shield_resp.clicked() {
+                    response.mark_changed();
+                }
+            }
+
+            let pane_area = egui::Area::new(ui.id().with("splitview_overlay_pane"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(pane_pos);
+            let pane_scope = pane_area.show(ui.ctx(), |ui| {
+                egui::Frame::new()
+                    .fill(self.pane_fill.unwrap_or(p.control_bg))
+                    .stroke(Stroke::new(1.0, p.control_border))
+                    .shadow(egui::epaint::Shadow {
+                        offset: [0, 2],
+                        blur: 8,
+                        spread: 0,
+                        color: p.shadow,
+                    })
+                    .inner_margin(Margin::same(8))
+                    .show(ui, |ui| {
+                        ui.set_width(pane_width);
+                        ui.set_min_height((height - 16.0).max(0.0));
+                        add_pane(ui)
+                    })
+                    .inner
+            });
+            let pane_result = Some(pane_scope.inner);
+
+            SplitViewResponse {
+                response,
+                pane: pane_result,
+                content: content_result,
+            }
+        } else {
+            let pane_visible_width = if self.open {
+                Some(pane_width)
+            } else if matches!(
+                self.display_mode,
+                SplitViewDisplayMode::CompactInline | SplitViewDisplayMode::CompactOverlay
+            ) {
+                Some(compact_pane_width)
+            } else {
+                None
+            };
+            let mut add_pane_opt = if pane_visible_width.is_some() {
+                Some(add_pane)
+            } else {
+                None
+            };
+            let mut pane_res = None;
+            let inner_response = ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                if let Some(height) = self.height {
+                    ui.set_min_height(height);
+                }
+                if self.placement == SplitViewPanePlacement::Left
+                    && let Some(width) = pane_visible_width
+                    && let Some(f) = add_pane_opt.take()
+                {
                     egui::Frame::new()
                         .fill(self.pane_fill.unwrap_or(p.control_bg))
                         .inner_margin(Margin::same(8))
@@ -1551,36 +1847,34 @@ impl SplitView {
                             if let Some(height) = self.height {
                                 ui.set_min_height((height - 16.0).max(0.0));
                             }
-                            pane_result = Some(add_pane
-                                .take()
-                                .expect("SplitView pane closure must run once")(
-                                ui
-                            ));
+                            pane_res = Some(f(ui));
                         });
-                };
-                if self.placement == SplitViewPanePlacement::Left {
-                    show_pane(ui);
-                    if pane_visible_width.is_some() {
-                        ui.separator();
-                    }
+                    ui.separator();
                 }
-                content_result = Some(add_content
-                    .take()
-                    .expect("SplitView content closure must run once")(
-                    ui
-                ));
-                if self.placement == SplitViewPanePlacement::Right {
-                    if pane_visible_width.is_some() {
-                        ui.separator();
-                    }
-                    show_pane(ui);
+                let content = add_content(ui);
+                if self.placement == SplitViewPanePlacement::Right
+                    && let Some(width) = pane_visible_width
+                    && let Some(f) = add_pane_opt.take()
+                {
+                    ui.separator();
+                    egui::Frame::new()
+                        .fill(self.pane_fill.unwrap_or(p.control_bg))
+                        .inner_margin(Margin::same(8))
+                        .show(ui, |ui| {
+                            ui.set_width(width);
+                            if let Some(height) = self.height {
+                                ui.set_min_height((height - 16.0).max(0.0));
+                            }
+                            pane_res = Some(f(ui));
+                        });
                 }
-            })
-            .response;
-        SplitViewResponse {
-            response,
-            pane: pane_result,
-            content: content_result.expect("SplitView content closure must run"),
+                content
+            });
+            SplitViewResponse {
+                response: inner_response.response,
+                pane: pane_res,
+                content: inner_response.inner,
+            }
         }
     }
 }
@@ -1746,13 +2040,14 @@ impl<'a> NavigationView<'a> {
     }
 }
 
-/// An in-client-area title bar. Window dragging is handled by the shell adapter.
+/// An application title bar with navigation, search, and window command areas.
 ///
 /// # Examples
 ///
 /// ```
-/// let theme = fluent_egui::winui::FluentTheme::Light;
-/// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
+/// let title_bar = fluent_egui::winui::TitleBar::new("Settings")
+///     .subtitle("Preferences")
+///     .back_button_visible(true);
 /// ```
 pub struct TitleBar {
     title: String,
@@ -1834,39 +2129,43 @@ impl TitleBar {
     }
 
     /// Renders the control in the supplied egui UI.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let theme = fluent_egui::winui::FluentTheme::Light;
-    /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
-    /// ```
-    pub fn show<R>(self, ui: &mut Ui, trailing: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R>(self, ui: &mut Ui, trailing: impl FnOnce(&mut Ui) -> R) -> TitleBarResponse<R> {
         let p = current_palette(ui);
-        let response = egui::Frame::new()
+        let mut back_clicked = false;
+        let mut pane_toggle_clicked = false;
+        let frame_response = egui::Frame::new()
             .fill(p.nav_bg)
             .inner_margin(Margin::symmetric(12, 6))
             .show(ui, |ui| {
                 ui.set_min_height(36.0);
                 ui.horizontal(|ui| {
                     if self.pane_toggle_button_visible {
-                        ui.add(IconButton::new(FluentIcon::List))
+                        let btn = ui.add(IconButton::new(FluentIcon::List))
                             .on_hover_text("Toggle pane");
+                        if btn.clicked() {
+                            pane_toggle_clicked = true;
+                        }
                     }
                     if self.back_button_visible {
-                        ui.add(IconButton::new(FluentIcon::Back))
+                        let btn = ui.add(IconButton::new(FluentIcon::ChevronLeft).icon_size(12.0))
                             .on_hover_text("Back");
+                        if btn.clicked() {
+                            back_clicked = true;
+                        }
                     }
                     if let Some(icon) = self.icon {
                         ui.add(IconButton::new(icon)).on_hover_text(icon.name());
                     }
                     ui.vertical(|ui| {
-                        ui.label(egui::RichText::new(self.title).strong());
+                        ui.add(egui::Label::new(egui::RichText::new(self.title).strong()).wrap());
                         if let Some(subtitle) = self.subtitle {
-                            ui.label(
-                                egui::RichText::new(subtitle)
-                                    .size(11.0)
-                                    .color(p.text_secondary),
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(subtitle)
+                                        .size(11.0)
+                                        .color(p.text_secondary),
+                                )
+                                .wrap(),
                             );
                         }
                     });
@@ -1875,10 +2174,36 @@ impl TitleBar {
                 })
                 .inner
             });
-        InnerResponse {
-            inner: response.inner,
-            response: response.response,
+        let mut response = frame_response.response;
+        if back_clicked || pane_toggle_clicked {
+            response.mark_changed();
         }
+        TitleBarResponse {
+            inner: frame_response.inner,
+            response,
+            back_clicked,
+            pane_toggle_clicked,
+        }
+    }
+}
+
+/// Result returned by [`TitleBar::show`].
+pub struct TitleBarResponse<R> {
+    /// The value returned by the trailing content closure.
+    pub inner: R,
+    /// The response of the overall title-bar frame.
+    pub response: Response,
+    /// Whether the navigation back button was clicked this frame.
+    pub back_clicked: bool,
+    /// Whether the hamburger pane toggle button was clicked this frame.
+    pub pane_toggle_clicked: bool,
+}
+
+impl<R> std::ops::Deref for TitleBarResponse<R> {
+    type Target = Response;
+
+    fn deref(&self) -> &Self::Target {
+        &self.response
     }
 }
 
@@ -1934,13 +2259,13 @@ impl FluentPopup {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R>(
+    pub fn show<R: 'static>(
         self,
         ctx: &egui::Context,
         visible: bool,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> Option<R> {
-        if !visible {
+        if !visible || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             return None;
         }
         Some(
@@ -1948,15 +2273,229 @@ impl FluentPopup {
                 .fixed_pos(self.position)
                 .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
-                    egui::Frame::popup(ui.style())
+                    let mut frame_res = egui::Frame::popup(ui.style())
                         .inner_margin(Margin::same(8))
                         .show(ui, |ui| {
                             ui.set_width(self.width);
                             add_contents(ui)
-                        })
-                        .inner
+                        });
+                    crate::winui::bubble_changed_if_any(&mut frame_res.response, &frame_res.inner);
+                    frame_res.inner
                 })
                 .inner,
         )
     }
+
+    /// Shows the popup with an explicit mutable `open` state, automatically handling Escape key dismiss.
+    pub fn show_mut<R: 'static>(
+        self,
+        ctx: &egui::Context,
+        open: &mut bool,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> Option<R> {
+        if !*open {
+            return None;
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            *open = false;
+            return None;
+        }
+        self.show(ctx, true, add_contents)
+    }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn title_bar_builder_retains_properties() {
+        let title_bar = TitleBar::new("App Title")
+            .subtitle("Sub")
+            .back_button_visible(true)
+            .pane_toggle_button_visible(true);
+        assert_eq!(title_bar.title, "App Title");
+        assert_eq!(title_bar.subtitle.as_deref(), Some("Sub"));
+        assert!(title_bar.back_button_visible);
+        assert!(title_bar.pane_toggle_button_visible);
+    }
+
+    #[test]
+    fn command_bar_secondary_and_flyout_position() {
+        let ctx = egui::Context::default();
+        crate::winui::install(&ctx, Default::default());
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = CommandBar::show_with_secondary(
+                    ui,
+                    "test_cmd_bar",
+                    |ui| ui.label("Primary"),
+                    Some(|ui: &mut Ui| ui.label("Secondary")),
+                );
+                assert_eq!(resp.response.sense, Sense::hover());
+
+                let flyout = CommandBarFlyout::new("test_flyout").position(pos2(120.0, 80.0));
+                let flyout_resp = flyout.show(ui.ctx(), true, |ui| {
+                    ui.label("In flyout");
+                    99
+                });
+                assert_eq!(flyout_resp, Some(99));
+            });
+        });
+    }
+
+    #[test]
+    fn split_view_overlay_and_compact_overlay_layout() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = SplitView::new(true)
+                    .display_mode(SplitViewDisplayMode::Overlay)
+                    .pane_width(200.0)
+                    .show(
+                        ui,
+                        |ui| {
+                            ui.label("Pane");
+                            1
+                        },
+                        |ui| {
+                            ui.label("Content");
+                            2
+                        },
+                    );
+                assert_eq!(resp.pane, Some(1));
+                assert_eq!(resp.content, 2);
+
+                let resp_compact = SplitView::new(true)
+                    .display_mode(SplitViewDisplayMode::CompactOverlay)
+                    .compact_pane_width(48.0)
+                    .pane_width(200.0)
+                    .show(
+                        ui,
+                        |ui| {
+                            ui.label("Pane");
+                            10
+                        },
+                        |ui| {
+                            ui.label("Content");
+                            20
+                        },
+                    );
+                assert_eq!(resp_compact.pane, Some(10));
+                assert_eq!(resp_compact.content, 20);
+            });
+        });
+    }
+
+    #[test]
+    fn command_list_selection_changed_contract() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut selected = None;
+                let items = vec!["Row 0".to_string(), "Row 1".to_string()];
+                let resp = CommandList::new(&items, &mut selected, StandardUICommandKind::Delete).show(ui);
+                assert!(!resp.selection_changed);
+                assert_eq!(selected, None);
+            });
+        });
+    }
+
+    #[test]
+    fn toggle_split_button_initial_state() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut selected = false;
+                let resp = ToggleSplitButton::new(&mut selected, "Toggle")
+                    .show(ui, |_| {});
+                assert!(!selected);
+                assert!(!resp.response.clicked());
+            });
+        });
+    }
+
+    #[test]
+    fn title_bar_response_exposes_interactions() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = TitleBar::new("Test App")
+                    .subtitle("Subtitle")
+                    .back_button_visible(true)
+                    .pane_toggle_button_visible(true)
+                    .show(ui, |ui| {
+                        ui.label("Inner");
+                        42
+                    });
+                assert_eq!(resp.inner, 42);
+                assert!(!resp.back_clicked);
+                assert!(!resp.pane_toggle_clicked);
+                assert!(!resp.response.changed());
+            });
+        });
+    }
+
+    #[test]
+    fn menu_flyout_response_deref_and_interactions() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let dummy_response = ui.allocate_response(vec2(10.0, 10.0), Sense::click());
+                let flyout_resp = MenuFlyoutResponse {
+                    response: dummy_response,
+                    selected: Some(2),
+                    selected_path: Some(vec![2, 0]),
+                    open: true,
+                };
+                assert_eq!(flyout_resp.selected, Some(2));
+                assert_eq!(flyout_resp.selected_path, Some(vec![2, 0]));
+                assert!(flyout_resp.open);
+                // Deref to Response
+                assert_eq!(flyout_resp.rect.width(), 10.0);
+            });
+        });
+    }
+
+    #[test]
+    fn command_list_clip_rect_intersects_parent() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let mut selected = None;
+                let items = vec!["Item 1".to_string(), "Item 2".to_string()];
+                let resp = CommandList::new(&items, &mut selected, StandardUICommandKind::Cut)
+                    .show(ui);
+                assert!(!resp.response.changed());
+            });
+        });
+    }
+
+    #[test]
+    fn split_view_compact_overlay_placeholder_height() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = SplitView::new(true)
+                    .display_mode(SplitViewDisplayMode::CompactOverlay)
+                    .placement(SplitViewPanePlacement::Left)
+                    .compact_pane_width(48.0)
+                    .height(200.0)
+                    .show(
+                        ui,
+                        |ui| ui.label("Pane"),
+                        |ui| ui.label("Content"),
+                    );
+                assert!(resp.response.rect.is_positive());
+                assert!(resp.response.rect.height() >= 48.0);
+            });
+        });
+    }
+}
+

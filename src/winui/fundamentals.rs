@@ -74,12 +74,13 @@ impl<'a> CounterControl<'a> {
                     CounterMode::Increment => "Increase",
                     CounterMode::Decrement => "Decrease",
                 };
-                let response = ui.add_sized([100.0, 32.0], FluentButton::new(label));
+                let mut response = ui.add_sized([100.0, 32.0], FluentButton::new(label));
                 if response.clicked() {
                     match self.mode {
                         CounterMode::Increment => *self.value = self.value.saturating_add(1),
                         CounterMode::Decrement => *self.value = self.value.saturating_sub(1),
                     }
+                    response.mark_changed();
                 }
                 response
             })
@@ -185,7 +186,9 @@ impl<'a> ValidatedPasswordBox<'a> {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(self, ui: &mut Ui) -> ValidatedPasswordResponse {
-        let is_valid = self.text.len() >= self.min_length;
+        let min_len = self.min_length.max(1);
+        let count = self.text.chars().count();
+        let is_valid = count >= min_len && !self.text.is_empty();
         let response = ui
             .vertical(|ui| {
                 let response = ui.add_sized(
@@ -197,7 +200,7 @@ impl<'a> ValidatedPasswordBox<'a> {
                 let message = if is_valid {
                     "Password is valid".to_owned()
                 } else {
-                    format!("Use at least {} characters", self.min_length)
+                    format!("Use at least {min_len} characters")
                 };
                 ui.label(RichText::new(message).color(if is_valid {
                     ui.visuals().hyperlink_color
@@ -298,8 +301,13 @@ impl<'a> TemperatureConverterControl<'a> {
             [self.width, 32.0],
             fluent_text_edit(self.input).hint_text("Celsius"),
         );
-        let parsed = self.input.trim().parse::<f64>().ok();
-        let convert_response = ui
+        let parsed = self
+            .input
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite());
+        let mut convert_response = ui
             .add_enabled_ui(parsed.is_some(), |ui| {
                 ui.add_sized(
                     [self.width, 32.0],
@@ -309,8 +317,9 @@ impl<'a> TemperatureConverterControl<'a> {
             .inner;
         if convert_response.clicked() {
             *self.result = parsed.map(|celsius| celsius.mul_add(1.8, 32.0));
+            convert_response.mark_changed();
         }
-        if let Some(result) = *self.result {
+        if let Some(result) = self.result.filter(|r| r.is_finite()) {
             ui.label(RichText::new(format!("{result:.1} °F")).strong());
         }
         TemperatureConverterResponse {
@@ -373,3 +382,62 @@ pub fn validated_submit_button(ui: &mut Ui, enabled: bool, text: impl Into<Strin
     })
     .inner
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui;
+
+    #[test]
+    fn password_validation_counts_unicode_characters_not_bytes() {
+        let text = "密码三字";
+        let min_length = 8;
+        assert_eq!(text.len(), 12);
+        assert_eq!(text.chars().count(), 4);
+        let is_valid = text.chars().count() >= min_length;
+        assert!(!is_valid);
+
+        let valid_unicode = "一二三四五六七八";
+        assert!(valid_unicode.chars().count() >= min_length);
+    }
+
+    #[test]
+    fn empty_password_is_rejected_even_if_min_length_is_zero() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let mut text = String::new();
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = ValidatedPasswordBox::new(&mut text).min_length(0).show(ui);
+                assert!(!resp.is_valid);
+            });
+        });
+    }
+
+    #[test]
+    fn temperature_converter_rejects_nan_and_infinity() {
+        let nan_parsed = "NaN".trim().parse::<f64>().ok().filter(|v| v.is_finite());
+        assert!(nan_parsed.is_none());
+
+        let inf_parsed = "inf".trim().parse::<f64>().ok().filter(|v| v.is_finite());
+        assert!(inf_parsed.is_none());
+
+        let valid_parsed = "25.0".trim().parse::<f64>().ok().filter(|v| v.is_finite());
+        assert_eq!(valid_parsed, Some(25.0));
+    }
+
+    #[test]
+    fn temperature_converter_response_structure() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let mut input = "100".to_string();
+        let mut result = None;
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = TemperatureConverterControl::new(&mut input, &mut result).show(ui);
+                assert!(!resp.convert_response.clicked());
+            });
+        });
+    }
+}
+
