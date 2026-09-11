@@ -40,6 +40,6 @@
 
 ## 获取帮助
 
-如有任何问题，请通过 [电子邮件](mailto:admin@lastudio.cc>)或[讨论区](https://github.com/laststudio/fluent-egui/discussions) 联系我们。
+如有任何问题，请通过 [电子邮件](mailto:admin@lastudio.cc) 或 [讨论区](https://github.com/laststudio/fluent-egui/discussions) 联系我们。
 
 感谢你的贡献！

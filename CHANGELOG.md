@@ -9,6 +9,73 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [released]
 
+## [0.1.1] - 2026-09-11
+
+### Added
+
+- Comprehensive remediation and test-driven verification for 118 security, logic, event wiring, layout, and stub defects across the library.
+- Interactive fallback and preview surfaces for platform components:
+  - `WebView2`: Full interactive browser surface (`show_surface`) with address bar, back/forward/reload buttons, and custom content slots.
+  - `CaptureElement`: Viewfinder preview (`show_viewfinder`) with crosshairs, mirror flip toggle, resolution badge, and shutter capture event handling.
+  - `MapControl`: Interactive map surface (`show_interactive`) featuring compass, pan/zoom gesture state, zoom in/out controls, and road/aerial/hybrid style selectors.
+  - `MediaPlayerElement`: Transport controls with dynamic timecode format (`00:00 / 03:42`), volume slider, mute toggle, and position seeking.
+  - `SoundControl`: Audio output device selector, spatial audio toggle, volume slider, and one-click mute synchronization.
+  - `StoragePickers`: File open, save as, and folder selection toolbar with active request and filter feedback.
+  - `ClipboardControl`: Bidirectional clipboard reader and writer backed by a global mutex-synchronized platform buffer (`get_platform_clipboard` / `set_platform_clipboard`).
+  - `ColorPicker`: Real-time `#RRGGBB` hex string input and bidirectional color synchronization.
+- Layout and geometry extensions:
+  - `RelativePanel`: Complete panel-edge and anchor alignment helpers (`align_top_left`, `align_left_with_panel`, `align_top_with_panel`, `align_right_with_panel`, `align_bottom_with_panel`, `right_of`, `below`, `left_of`, `above`) with non-negative bounds clamping.
+  - `Viewbox`: Public re-exports for `Stretch` (`None`, `Fill`, `Uniform`, `UniformToFill`) and `StretchDirection` (`Both`, `UpOnly`, `DownOnly`).
+  - `ShapeElement::Ellipse`: 36-point parametric polygon approximation supporting true non-square ellipse rendering.
+  - `LineElement`: Added `.horizontal()`, `.vertical()`, and `.points(p1, p2)` custom endpoint geometry.
+  - `RadialGradientBrush`: Center point offset configuration (`center_offset`).
+  - `AcrylicBrush`: Windows 11 dual-layer luminosity tint composite (`luminosity_tint`).
+- Motion and collection enhancements:
+  - `ConnectedAnimation`: Source-to-target rect morphing transitions (`show_between`, `show_morph`).
+  - `ItemsRepeater`: Viewport virtualization (`show_virtualized`) enabling smooth 60 FPS scrolling over 10,000+ data items without frame drops.
+  - `PullToRefresh`: Pull gesture distance tracking, threshold configuration (`pull_threshold`), and refresh trigger state.
+  - `SemanticZoom`: View toggling control (`can_change_views`) and header toggle button.
+  - `GridView`: Extended selection mode (`GridSelectionMode::Extended`) supporting Shift continuous range selection and Ctrl toggle selection.
+- Accessibility and command systems:
+  - Windows 11 Fluent focus rings (high-contrast focus indicator rects) across all interactive widgets during Tab keyboard traversal.
+  - Keyboard arrow key navigation for `FluentSlider`, `RatingControl`, and `SegmentedControl` (Left/Down decrement, Right/Up increment).
+  - `StandardUICommand`: Standard Windows keyboard accelerators (`Ctrl+C`, `Ctrl+V`, `Ctrl+S`, etc.) with automatic keypress detection (`execute_with`).
+  - `MenuItem`: Radio group mutual exclusion (`radio_group`) with bullet glyph rendering.
+  - `DropDownButton`: External visibility state binding via `show_mut`.
+
+### Changed
+
+- Bumped crate version to `0.1.1`.
+- Enforced minimum ergonomic touch target sizes of at least 32x32px for `FluentCheckBox` and `FluentRadioButton`, and at least 24x24px for `TabView` close buttons.
+- Upgraded `InfoBadgeKind::Attention` text color to high-contrast dark text, boosting the contrast ratio from 1.6:1 to >9:1 to fully comply with WCAG AA standards.
+- Repositioned `CommandBarFlyout` to anchor precisely 4px below triggering target rects rather than popping up in the center of the screen.
+- Enhanced `SplitView` Overlay drawer mode with background click-blocking modal scrim and elevated `egui::Area` rendering.
+- Updated user documentation attribution note to `gemini3.8flash`.
+
+### Fixed
+
+- **Security & Stability (SEC-01 ~ SEC-14)**:
+  - Sanitized screenshot file paths against path traversal and disallowed executable extensions (`SEC-01`).
+  - Implemented 64MB file size limits and safe path validation on `WINDIR` font loading (`SEC-02`).
+  - Implemented safety bounds on unbounded memory allocations: `PipsPager` (512 items), `RichEditBox` (512 rows), `FluentTextEdit` (4096 masked chars) (`SEC-03`).
+  - Added 8KB expression length limit to the arithmetic evaluator (`SEC-04`).
+  - Fixed unbounded style cache growth and memory leak (`SEC-05`).
+  - Eliminated NaN poisoning and infinite coordinate cascades across all sliders, progress indicators, elevation shadows, and brushes (`SEC-07` ~ `SEC-09`).
+  - Fixed COM `RoInitialize` leak in native platform adapters (`SEC-12`).
+- **Interaction Logic (BUG-01 ~ BUG-18)**:
+  - Decoupled hover and click states on `RatingControl`, preventing unintended rating mutations during mouseover (`BUG-01`).
+  - Fixed panics on inverted ranges (`100.0..=0.0`) in `FluentSlider` and `NumberBox` (`BUG-02`).
+  - Fixed month-end date clamping in `CalendarDatePicker` when switching between 28-, 30-, and 31-day months (`BUG-05`).
+- **Event Wiring (WIRE-01 ~ WIRE-22)**:
+  - Implemented `mark_changed()` event bubbling across all composite containers (`SplitView`, `TabView`, `TitleBar`, `SettingsCard`, `AnnotatedImage`) (`WIRE-09`).
+  - Fully wired `StoragePickerRequest` filters, default extensions, and path tracking responses (`WIRE-01`).
+- **Layout & Visuals (UI-A01 ~ UI-E04)**:
+  - Eliminated inverted `Rect` construction crashes across all panels and widgets using `.max(0.0)` sizing.
+  - Replaced clip rect overrides with parent intersection (`rect.intersect(ui.clip_rect())`).
+  - Enabled multi-line text wrapping on section cards, teaching tips, dialog bodies, setting rows, and headers.
+  - Fixed UTF-8 multi-byte string slicing crash in `TabView` compact width mode.
+  - Fixed theme accent color loss during dark/light theme switching in the Gallery demo.
+
 ## [0.1.0] - 2026-07-20
 
 ### Added

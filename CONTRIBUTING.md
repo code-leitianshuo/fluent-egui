@@ -37,6 +37,6 @@ If you are contributing on behalf of your employer, please ensure you have obtai
 
 ## Getting Help
 
-If you have any questions, please contact us via [email](mailto:admin@lastudio.cc>) or [discussion forum](https://github.com/laststudio/fluent-egui/discussions).
+If you have any questions, please contact us via [email](mailto:admin@lastudio.cc) or [discussion forum](https://github.com/laststudio/fluent-egui/discussions).
 
 Thank you for contributing! 🎉

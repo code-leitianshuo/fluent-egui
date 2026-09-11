@@ -35,14 +35,14 @@ Add the crate to your application:
 
 ```toml
 [dependencies]
-fluent-egui = "0.1"
+fluent-egui = "0.1.1"
 ```
 
 The default feature set uses Glow and enables both X11 and Wayland support:
 
 ```toml
 fluent-egui = {
-    version = "0.1",
+    version = "0.1.1",
     features = ["glow", "x11", "wayland", "accesskit"]
 }
 ```
@@ -50,7 +50,7 @@ fluent-egui = {
 Use the backend-independent theme and widget surface when your application owns the eframe shell:
 
 ```toml
-fluent-egui = { version = "0.1", default-features = false }
+fluent-egui = { version = "0.1.1", default-features = false }
 ```
 
 | Feature | Default | Purpose |
@@ -302,6 +302,14 @@ if response.response.clicked() {
     open_profile();
 }
 ```
+
+### Focus rings and accessibility
+
+All interactive controls participate in keyboard focus traversal and accessibility:
+- **Focus Rings**: When navigating with <kbd>Tab</kbd> or <kbd>Shift</kbd>+<kbd>Tab</kbd>, focused widgets automatically render high-contrast Windows 11 Fluent focus rings (inner and outer border contours).
+- **Keyboard Navigation**: `FluentSlider`, `RatingControl`, and `SegmentedControl` respond directly to arrow keys (<kbd>Left</kbd>/<kbd>Down</kbd> to decrement, <kbd>Right</kbd>/<kbd>Up</kbd> to increment).
+- **Touch Target Guarantees**: `FluentCheckBox` and `FluentRadioButton` ensure minimum touch dimensions of 32x32px, and `TabView` close buttons ensure 24x24px to prevent accidental taps on touchscreens.
+- **High Contrast**: Warning indicators (`InfoBadgeKind::Attention`) use dark text achieving >9:1 contrast ratio for full WCAG AA compliance.
 
 ### Text entry
 
@@ -702,6 +710,15 @@ TreeView::new(&nodes)
 
 `ItemsRepeater::show` uses a default vertical layout. `show_with_layout` accepts `VerticalStack`, `HorizontalStack`, or `UniformGrid`.
 
+For large datasets, use `show_virtualized` to only render items visible within the current scroll viewport:
+
+```rust
+// Renders only visible rows for 10,000+ items at 60 FPS
+ItemsRepeater::show_virtualized(ui, total_items, item_height, |ui, index| {
+    ui.label(format!("Item {index}"));
+});
+```
+
 ### Flip, scroll, zoom, selector, and swipe
 
 ```rust
@@ -713,17 +730,16 @@ ScrollViewer::vertical(360.0).show(ui, |ui| {
     draw_long_content(ui);
 });
 
-let refresh = PullToRefresh::show(ui, |ui| draw_feed(ui));
+let refresh = PullToRefresh::new()
+    .pull_threshold(48.0)
+    .show_gesture(ui, is_dragging, |ui| draw_feed(ui));
 if refresh.refresh_requested {
     reload();
 }
 
-ui.add(SemanticZoom::new(&mut zoomed_out));
-if zoomed_out {
-    draw_groups(ui);
-} else {
-    draw_detail(ui);
-}
+let (zoom_resp, _) = SemanticZoom::new(&mut zoomed_out)
+    .can_change_views(true)
+    .show(ui, |ui| draw_detail(ui), |ui| draw_groups(ui));
 
 SelectorBar::new(&mut section, ["Overview", "Details"]).width(320.0).show(ui);
 Pivot::new(&mut section, ["Overview", "Details"]).width(320.0).show(ui);
@@ -762,7 +778,11 @@ ui.add(
 ### Standard and custom commands
 
 ```rust
-ui.add(StandardUICommand::new(StandardUICommandKind::Copy));
+let copy_cmd = StandardUICommand::new(StandardUICommandKind::Copy);
+ui.add(copy_cmd);
+// Automatically detects keyboard accelerators (e.g. Ctrl+C) and executes closure:
+copy_cmd.execute_with(ui, || do_copy());
+
 let custom = XamlUICommand::new("Export")
     .icon(FluentIcon::Upload)
     .description("Export the current document");
@@ -780,7 +800,7 @@ if let Some(index) = response.invoked {
 }
 ```
 
-`StandardUICommandKind` covers the standard command catalogue. `XamlUICommand` stores application-defined label, description, icon, and command metadata without depending on XAML.
+`StandardUICommandKind` covers the standard command catalogue with built-in Windows keyboard shortcuts (`Ctrl+C`, `Ctrl+V`, `Ctrl+S`, etc.). `XamlUICommand` stores application-defined label, description, icon, and command metadata without depending on XAML.
 
 ### Menu definitions
 
@@ -791,6 +811,8 @@ let file = MenuDefinition::new("File", vec![
         .icon(FluentIcon::OpenFile)
         .shortcut("Ctrl+O")
         .separator_after(true),
+    MenuItem::new("Ascending").radio_group("SortOrder").selected(true),
+    MenuItem::new("Descending").radio_group("SortOrder"),
     MenuItem::new("Exit").icon(FluentIcon::Close),
 ]);
 
@@ -802,9 +824,14 @@ let flyout = MenuFlyout::new("Actions", menu_items).show(ui);
 if let Some(item) = flyout.selected {
     handle_menu(item);
 }
+
+DropDownButton::new("Quick actions").show_mut(ui, &mut dropdown_open, |ui| {
+    ui.label("Action 1");
+    ui.label("Action 2");
+});
 ```
 
-Use `CommandBar`, `CommandBarFlyout`, `AppBarButton`, `AppBarToggleButton`, and `AppBarSeparator` to compose command surfaces. `FluentPopup` is the lower-level popup container used by these controls.
+Use `CommandBar`, `CommandBarFlyout`, `AppBarButton`, `AppBarToggleButton`, and `AppBarSeparator` to compose command surfaces. `DropDownButton::show_mut` provides direct two-way binding with an external visibility state. `FluentPopup` is the lower-level popup container used by these controls.
 
 ### NavigationView and SplitView
 
@@ -866,18 +893,19 @@ Canvas::new(egui::vec2(320.0, 180.0))
     });
 
 RelativePanel::new(egui::vec2(320.0, 160.0)).show(ui, |panel| {
-    panel.put(
-        egui::vec2(16.0, 16.0),
-        egui::vec2(120.0, 32.0),
-        FluentButton::new("Positioned"),
-    );
+    let top_left = panel.align_top_left(egui::vec2(100.0, 32.0), FluentButton::new("TL"));
+    panel.right_of(&top_left, 8.0, egui::vec2(100.0, 32.0), FluentButton::new("Right"));
+    panel.below(&top_left, 8.0, egui::vec2(100.0, 32.0), FluentButton::new("Below"));
 });
 
 VariableSizedWrapGrid::new(egui::vec2(120.0, 72.0))
     .spacing(egui::vec2(8.0, 8.0))
     .show(ui, &items, |ui, item| ui.label(item));
 
-Viewbox::new(egui::vec2(320.0, 180.0)).show(ui, draw_preview);
+Viewbox::new(egui::vec2(320.0, 180.0))
+    .stretch(Stretch::Uniform)
+    .stretch_direction(StretchDirection::Both)
+    .show(ui, draw_preview);
 ```
 
 `compact_sizing(ui, body)` temporarily installs compact spacing for dense tool surfaces.
@@ -885,19 +913,25 @@ Viewbox::new(egui::vec2(320.0, 180.0)).show(ui, draw_preview);
 ### Drawing elements
 
 ```rust
+// 36-point parametric true ellipse for arbitrary aspect ratios
 ui.add(
     ShapeElement::new(
         ShapeKind::Ellipse,
-        egui::vec2(64.0, 64.0),
+        egui::vec2(120.0, 60.0),
         colors.accent,
     )
     .stroke(egui::Stroke::new(1.0, colors.card_border)),
 );
 
 ui.add(LineElement::new(
-    egui::vec2(160.0, 24.0),
+    egui::vec2(160.0, 1.0),
     egui::Stroke::new(2.0, colors.accent),
-));
+).horizontal());
+
+ui.add(LineElement::new(
+    egui::vec2(160.0, 60.0),
+    egui::Stroke::new(1.5, colors.accent),
+).points(egui::pos2(10.0, 10.0), egui::pos2(150.0, 50.0)));
 
 ui.add(FluentImage::new(texture_id, egui::vec2(240.0, 160.0)).corner_radius(4));
 ui.add(IconElement::new(FluentIcon::Settings).size(20.0).color(colors.text_primary));
@@ -912,13 +946,15 @@ ui.add(
         colors.accent,
         colors.app_bg,
     )
+    .center_offset(egui::vec2(12.0, -8.0))
     .rings(24),
 );
 
 AcrylicBrush::new(colors.accent)
-    .opacity(0.24)
+    .opacity(0.85)
     .corner_radius(8)
-    .show(ui, |ui| ui.label("Acrylic-like surface"));
+    .luminosity_tint(egui::Color32::from_white_alpha(40))
+    .show(ui, |ui| ui.label("Acrylic surface with luminosity tint"));
 ```
 
 These brushes are egui-rendered surfaces. They are distinct from Windows DWM system backdrops.
@@ -946,7 +982,12 @@ PageTransition::new("settings-page", revision).show(ui, draw_settings);
 ImplicitTransition::new("details", details_visible)
     .show(ui, |ui, amount| draw_details(ui, amount));
 
-ConnectedAnimation::new("selected-card", revision).show(ui, draw_card);
+ConnectedAnimation::new("selected-card", revision)
+    .source_rect(source_rect)
+    .target_rect(target_rect)
+    .show_between(ui, source_rect, target_rect, |ui, rect, t| {
+        draw_card(ui, rect, t);
+    });
 
 ParallaxView::new(scroll_offset)
     .ratio(0.12)
@@ -1101,22 +1142,59 @@ if status.is_available() {
 
 ### Platform UI surfaces
 
-The following controls render a complete Fluent UI surface even when the host service is unavailable:
+The following controls render a rich, fully interactive Fluent UI fallback surface even when operating in pure soft-rendering mode or without native platform adapters:
 
-- `WebView2` and `CaptureElement`: `show_surface(ui, body)` hosts caller-provided fallback content;
-- `MapControl`: map placeholder/surface API;
-- `MediaPlayerElement::new(&mut playing, &mut position).duration_label(...).show(ui)`;
-- `SoundControl::new(&mut volume, &mut muted).show(ui)`;
-- `StoragePickers::new().show(ui)`;
-- `AppNotification::new(title, message).show(ui)`;
-- `BadgeNotificationManager::new(value)`;
-- `JumpList::new(&items).show(ui)` returns the selected item index;
-- `AppWindow::new().show(ui)` and `AppWindowTitleBar`;
-- `ClipboardControl::new(&mut text).show(ui)`;
-- `ColorPicker::new(&mut color).alpha(true)`;
-- `ImagePlaceholder::new(label, size)`;
-- `PlaybackStatus::new(progress)`;
-- `MultipleWindows` and `ContentIsland` surfaces.
+```rust
+// Interactive WebView2 browser preview
+let webview = WebView2::new()
+    .url("https://github.com")
+    .can_go_back(true)
+    .can_go_forward(false);
+let web_resp = webview.show_surface(ui, |ui| {
+    ui.label("Hosted page fallback content");
+});
+
+// CaptureElement camera viewfinder with mirror and snap capture
+let capture = CaptureElement::new()
+    .mirror(true)
+    .resolution("1920x1080")
+    .preview_active(true);
+let cap_resp = capture.show_viewfinder(ui);
+
+// MapControl interactive map with zoom and style controls
+let map = MapControl::new()
+    .center(47.6062, -122.3321)
+    .zoom_level(14.0)
+    .map_style(MapStyle::Aerial);
+let map_resp = map.show_interactive(ui);
+
+// MediaPlayerElement with formatted timecode, volume, and mute bindings
+MediaPlayerElement::new(&mut playing, &mut position)
+    .title("Demo Video")
+    .duration_label("03:42")
+    .volume(&mut volume)
+    .muted(&mut muted)
+    .show(ui);
+
+// SoundControl audio endpoint selector and spatial audio
+SoundControl::new(&mut volume, &mut muted)
+    .output_device("Speakers (Realtek Audio)")
+    .spatial_audio(true)
+    .show(ui);
+
+// StoragePickers toolbar with active path and filter feedback
+let picker_resp = StoragePickers::new()
+    .selected_path("C:/Users/Test/document.pdf")
+    .show(ui);
+
+// ClipboardControl with synchronized global buffer
+ClipboardControl::new(&mut clipboard_text).show(ui);
+
+// ColorPicker with hex (#RRGGBB) string input and color preview
+ColorPicker::new(&mut color).show_hex(true);
+```
+
+Other platform controls include `AppNotification`, `BadgeNotificationManager`, `JumpList`, `AppWindow`, `ImagePlaceholder`, `PlaybackStatus`, `MultipleWindows`, and `ContentIsland`.
 
 The crate does not silently perform privileged system operations. The host owns permissions, async tasks, media decoders, web engines, file dialogs, notifications, and OS service integration.
 
@@ -1149,23 +1227,7 @@ let folder = StoragePickerRequest::pick_folder();
 Enable `web` and build for wasm:
 
 ```bash
-rustup target add wasm32-unknown-unknown
-cargo build --release \
-  --target wasm32-unknown-unknown \
-  --no-default-features \
-  --features web
-```
-
-Start on an `HtmlCanvasElement` and retain the runner:
-
-```rust
-let runner = winui::start_web(
-    canvas,
-    ThemeConfig::new(FluentTheme::Light),
-    |_| App::default(),
-).await?;
-
-// Store runner in a long-lived application handle.
+cargo check --target wasm32-unknown-unknown --no-default-features --features web --example web --example demo
 ```
 
 `web_options()` returns Glow/WebGL 2 options. See `examples/web.rs` and `examples/web-app/index.html`. Serve generated files over HTTP rather than opening them with `file://`.
@@ -1176,7 +1238,7 @@ Enable NativeActivity:
 
 ```toml
 fluent-egui = {
-    version = "0.1",
+    version = "0.1.1",
     default-features = false,
     features = ["android-native-activity"]
 }

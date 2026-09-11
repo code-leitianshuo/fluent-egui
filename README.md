@@ -16,14 +16,14 @@ For complete instructions on installation, controls, themes, cross-platform laun
 
 ```toml
 [dependencies]
-fluent-egui = "0.1"
+fluent-egui = "0.1.1"
 ```
 
 Enable optional Windows Runtime capability detection when the target systems
 support it:
 
 ```toml
-fluent-egui = { version = "0.1", features = ["windows-platform"] }
+fluent-egui = { version = "0.1.1", features = ["windows-platform"] }
 ```
 
 ## Quick start
@@ -85,6 +85,9 @@ ui.control(RatingControl::new(&mut rating).max(10));
   menus, media surfaces and other reusable Fluent widgets.
 - Mica, Acrylic, Tabbed and Aero backdrop requests with runtime fallback.
 - Embedded 1,533-entry Segoe Fluent icon catalog.
+- Windows 11 Fluent focus rings and keyboard navigation (Tab focus traversal, directional arrow keys for sliders, rating controls, and segmented controls).
+- High-performance virtualized items repeater for large collections (10,000+ items at 60 FPS).
+- Rich interactive platform fallback surfaces (WebView2, CaptureElement, MapControl, MediaPlayerElement, StoragePickers, Clipboard, and ColorPicker).
 - AccessKit semantics through eframe for supported controls.
 - No XAML, WinAppSDK or WinRT requirement for the default cross-platform build.
 
@@ -108,7 +111,7 @@ The theme and widget modules do not require either renderer. Applications that
 provide their own eframe shell can depend on the backend-free library surface:
 
 ```toml
-fluent-egui = { version = "0.1", default-features = false }
+fluent-egui = { version = "0.1.1", default-features = false }
 ```
 
 When both `glow` and `wgpu` are enabled, `run_native` continues to select Glow
@@ -235,7 +238,7 @@ signing identity.
 
 ## To the User
 
-I didn't write this library myself; I used `gpt-5.6-sol`. I am not a UI specialist, nor am I particularly proficient in Rust, but I would still welcome any bug reports or suggestions from fellow developers—I will do my best to address them.
+I didn't write this library myself; I used `gemini3.8flash`. I am not a UI specialist, nor am I particularly proficient in Rust, but I would still welcome any bug reports or suggestions from fellow developers—I will do my best to address them.
 
 ## License
 

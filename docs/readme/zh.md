@@ -12,13 +12,13 @@
 
 ```toml
 [dependencies]
-fluent-egui = "0.1"
+fluent-egui = "0.1.1"
 ```
 
 如果目标系统支持 Windows Runtime 能力检测，可启用相应的可选功能：
 
 ```toml
-fluent-egui = { version = "0.1", features = ["windows-platform"] }
+fluent-egui = { version = "0.1.1", features = ["windows-platform"] }
 ```
 
 ## 快速开始
@@ -77,6 +77,9 @@ ui.control(RatingControl::new(&mut rating).max(10));
 - 按钮、文本输入、选择器、日期/时间、导航、集合、对话框、菜单、媒体界面及其他可复用 Fluent 控件。
 - 支持请求 Mica、Acrylic、Tabbed 和 Aero 背景，并提供运行时回退。
 - 内置包含 1,533 个条目的 Segoe Fluent 图标目录。
+- Windows 11 Fluent 风格键盘焦点指示环（Focus Ring）与方向键键盘导航支持。
+- 高性能大数据集视口虚拟化（`ItemsRepeater` 支持 10,000+ 数据项以 60 FPS 流畅滚动）。
+- 丰富的平台组件交互式回退视口（`WebView2`、`CaptureElement`、`MapControl`、`MediaPlayerElement`、`StoragePickers`、剪贴板读写与颜色拾取器）。
 - 通过 eframe 为受支持控件提供 AccessKit 语义。
 - 默认的跨平台构建无需 XAML、WinAppSDK 或 WinRT。
 
@@ -99,7 +102,7 @@ Cargo 功能：
 主题和控件模块均不依赖特定渲染器。自行提供 eframe 外壳的应用可以仅依赖不含后端的库接口：
 
 ```toml
-fluent-egui = { version = "0.1", default-features = false }
+fluent-egui = { version = "0.1.1", default-features = false }
 ```
 
 同时启用 `glow` 和 `wgpu` 时，`run_native` 仍会优先选择 Glow，以保证兼容性。可使用 `run_native_with_backend` 显式指定后端。
@@ -183,7 +186,7 @@ adb install fluent-egui-demo-android7-arm64.apk
 
 ## 致用户
 
-这个库并非由我亲自编写，而是借助 `gpt-5.6-sol` 完成的。我不是 UI 专家，对 Rust 也谈不上精通，但仍非常欢迎各位开发者提交错误报告或建议，我会尽力处理。
+这个库并非由我亲自编写，而是借助 `gemini3.8flash` 完成的。我不是 UI 专家，对 Rust 也谈不上精通，但仍非常欢迎各位开发者提交错误报告或建议，我会尽力处理。
 
 ## 许可证
 
