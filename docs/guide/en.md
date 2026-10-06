@@ -1278,12 +1278,16 @@ This configuration targets current GNOME and KDE X11/Wayland sessions and common
 ### Windows 7
 
 ```bash
-cargo build --release --example demo \
+RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --example demo \
+  --target x86_64-pc-windows-msvc \
   --no-default-features \
   --features glow,win7
 ```
 
-Do not enable `windows-platform`. A successful normal MSVC compile does not guarantee that the Rust standard library itself targets Windows 7; use a Win7-capable target/toolchain for the shipping artifact. Mica and modern Acrylic are unavailable and fall back to Aero or an opaque Fluent surface.
+**Key Compatibility Considerations**:
+1. **CRT Static Linking**: Always build with `target-feature=+crt-static` to bundle the MSVC C Runtime statically, preventing `0xc0000005` startup crashes caused by missing `VCRUNTIME140.dll` on clean Windows 7 installations without Visual C++ Redistributable packages;
+2. **Modern OpenGL Fallback (Mesa 3D)**: Windows 7 ships with an outdated Microsoft software OpenGL 1.1 driver by default. In virtual machines (e.g. Red Hat QXL, standard VGA), legacy industrial PCs, or RDP remote sessions running the Glow renderer, if `egui_glow requires opengl 2.0+` is encountered, place open-source Mesa 3D software rasterizer libraries (`opengl32.dll` and `libgallium_wgl.dll`) in the executable directory to enable high-performance multi-threaded CPU software rasterization supporting OpenGL 4.5 Core Profile;
+3. **Platform Feature Isolation**: Do not enable `windows-platform` (which targets modern Windows 10/11 WinRT/UWP APIs). Mica and modern Acrylic fall back to Aero Glass or opaque Fluent surfaces. If higher-version COM dependencies are present, configure `/DELAYLOAD:combase.dll` in `build.rs` with runtime fallback to `ole32.dll`.
 
 ### iOS 12+
 

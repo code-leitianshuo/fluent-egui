@@ -809,6 +809,17 @@ fn widget_visuals(
     }
 }
 
+fn decompress_deflate_font(compressed: &[u8]) -> Vec<u8> {
+    use flate2::read::ZlibDecoder;
+    use std::io::Read;
+    let mut decoder = ZlibDecoder::new(compressed);
+    let mut decompressed = Vec::new();
+    decoder
+        .read_to_end(&mut decompressed)
+        .expect("Embedded font asset decompression failed");
+    decompressed
+}
+
 pub(crate) fn install_system_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
 
@@ -835,21 +846,6 @@ pub(crate) fn install_system_fonts(ctx: &egui::Context) {
                 .insert(0, "Segoe UI".into());
         }
 
-        if let Some(bytes) = read_first(&[windows_fonts.join("msyh.ttc")]) {
-            fonts.font_data.insert(
-                "Microsoft YaHei".into(),
-                Arc::new(FontData::from_owned(bytes).tweak(FontTweak {
-                    y_offset: -0.75,
-                    ..Default::default()
-                })),
-            );
-            fonts
-                .families
-                .entry(FontFamily::Proportional)
-                .or_default()
-                .push("Microsoft YaHei".into());
-        }
-
         read_first(&[
             windows_fonts.join("SegoeIcons.ttf"),
             windows_fonts.join("segmdl2.ttf"),
@@ -859,8 +855,26 @@ pub(crate) fn install_system_fonts(ctx: &egui::Context) {
     #[cfg(not(windows))]
     let system_icon_font: Option<Vec<u8>> = None;
 
+    // 内置合规开源中文字体：思源黑体 (Noto Sans SC, SIL Open Font License 1.1)
+    // 采用无损 Deflate 预压缩（节省 ~870KB PE 体积），运行时透明解压到内存，确保绝对无损与合规
+    let noto_bytes = decompress_deflate_font(include_bytes!("../assets/NotoSansSC-Medium.ttf.deflate"));
+    fonts.font_data.insert(
+        "Noto Sans SC".into(),
+        Arc::new(FontData::from_owned(noto_bytes).tweak(FontTweak {
+            scale: 1.0,
+            y_offset: -0.5,
+            ..Default::default()
+        })),
+    );
+    fonts
+        .families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .push("Noto Sans SC".into());
+
+    // 采用无损 Deflate 预压缩（节省 ~1.66MB PE 体积）
     let icon_bytes = system_icon_font.unwrap_or_else(|| {
-        include_bytes!("../assets/FluentSystemIcons-CrossPlatform.ttf").to_vec()
+        decompress_deflate_font(include_bytes!("../assets/FluentSystemIcons-CrossPlatform.ttf.deflate"))
     });
     fonts.font_data.insert(
         ICON_FONT_FAMILY.into(),

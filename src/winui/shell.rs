@@ -226,7 +226,7 @@ where
     A: App + 'static,
     F: FnOnce(&CreationContext<'_>) -> A + 'static,
 {
-    eframe::run_native(
+    let result = eframe::run_native(
         title,
         options,
         Box::new(move |cc| {
@@ -236,7 +236,20 @@ where
             }
             Ok(Box::new(FluentShell::new(creator(cc))))
         }),
-    )
+    );
+
+    #[cfg(windows)]
+    if let Err(ref err) = result {
+        let err_str = err.to_string();
+        if err_str.contains("opengl 2.0+") || err_str.contains("PainterError") {
+            eprintln!(
+                "\n[fluent-egui] 渲染引擎初始化失败: {}\n[fluent-egui] 诊断提示: 当前系统环境（如 Windows 7 / 虚拟机 / 基础显示适配器）缺少现代硬件 OpenGL 2.0+ 驱动。\n[fluent-egui] 解决方案: 可在可执行文件同级目录下放置 Mesa 3D 软件渲染加速器 (opengl32.dll 及 libgallium_wgl.dll) 以启用高性能多核 CPU 软件光栅化渲染。\n",
+                err_str
+            );
+        }
+    }
+
+    result
 }
 
 /// Applies a theme immediately and synchronizes the native title bar/backdrop.
@@ -265,7 +278,7 @@ struct FluentShell<A> {
     capture: Option<CaptureState>,
 }
 
-#[cfg(debug_assertions)]
+#[cfg(any(debug_assertions, test))]
 fn sanitize_screenshot_path(raw: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
     let path = std::path::PathBuf::from(raw);
     // Reject paths containing parent directory traversal

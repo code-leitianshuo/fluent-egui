@@ -579,12 +579,16 @@ cargo run --release --example demo \
 ### Windows 7
 
 ```bash
-cargo build --release --example demo \
+RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --example demo \
+  --target x86_64-pc-windows-msvc \
   --no-default-features \
   --features glow,win7
 ```
 
-不要启用 `windows-platform`。常规 MSVC 编译成功并不保证 Rust 标准库本身支持 Windows 7；发布构件需使用兼容 Win7 的目标/工具链。Mica 和现代 Acrylic 不可用，会回退至 Aero 或不透明 Fluent 表面。
+**关键兼容性注意事项**：
+1. **CRT 静态链接**：必须使用 `target-feature=+crt-static` 静态链接 MSVC C 运行时库，避免在纯净无 VC++ Redistributable 运行库的 Windows 7 机器上因缺少 `VCRUNTIME140.dll` 触发 `0xc0000005` 启动崩溃；
+2. **现代 OpenGL 渲染回退 (Mesa 3D)**：Windows 7 默认仅提供微软基础纯软件 OpenGL 1.1 驱动。在虚拟机环境（如 Red Hat QXL、标准 VGA）、老旧工控机或 RDP 会话中运行 Glow 渲染器时，若报 `egui_glow requires opengl 2.0+`，只需在可执行程序同级目录下放置开源 Mesa 3D 软件渲染加速器（`opengl32.dll` 与 `libgallium_wgl.dll`），即可启用基于 CPU 多核多线程的高性能 OpenGL 4.5 Core Profile 软件光栅化渲染；
+3. **平台功能隔离**：不要启用 `windows-platform`（其依赖面向 Windows 10/11 的现代 WinRT/UWP API）。Mica 和现代 Acrylic 不可用，会自动平滑回退至 Aero 或不透明 Fluent 表面。若应用引入了高版本 COM 依赖，建议在 `build.rs` 开启 `/DELAYLOAD:combase.dll` 并延迟回退至 `ole32.dll`。
 
 ### iOS 12+
 

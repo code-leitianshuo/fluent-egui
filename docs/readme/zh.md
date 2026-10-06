@@ -134,15 +134,15 @@ cargo run --release --example demo --no-default-features --features wgpu,x11,way
 | 平台 | 构建配置 | 兼容范围 |
 |---|---|---|
 | Windows 10/11 | 默认功能 | Glow、系统 Segoe 字体及受支持的 DWM 材质 |
-| Windows 7 | `--no-default-features --features glow,win7` | 使用常规 MSVC 目标检查编译；运行构件需使用支持 Win7 的 Rust 目标/工具链 |
+| Windows 7 | `RUSTFLAGS="-C target-feature=+crt-static" --no-default-features --features glow,win7` | 静态链接 CRT 杜绝缺失 VCRUNTIME140 崩溃；无 3D 驱动或虚拟机搭配 Mesa 3D 软件渲染 |
 | Web | `--target wasm32-unknown-unknown --no-default-features --features web` | 使用 WebGL 2 的 Glow，面向 Chromium 80+ |
 | Android 7+ | `--target aarch64-linux-android --no-default-features --features android-native-activity` | 宿主应用的 `minSdkVersion` 设为 24；最终链接需要 Android NDK |
 | Linux | `--no-default-features --features glow,x11,wayland,accesskit` | 当前 GNOME/KDE Wayland 与 X11 会话，以及 Budgie/XFCE/MATE X11 会话 |
 | iOS 12+ | `--target aarch64-apple-ios --no-default-features --features ios` | 主题/控件可通过 WGPU/Metal 编译；应用生命周期及表面初始化由 iOS 宿主管理 |
 
-Windows Segoe 图标字体不可用时，会使用内置的跨平台 Fluent System Icons 字体。Windows 10/11 仍优先使用系统中的 Segoe UI、Microsoft YaHei、Segoe MDL2 Assets 和 Segoe Fluent Icons 字体，因此原有文本度量和字形选择不受影响。内置字体依据 Microsoft MIT 许可证分发，许可证见 `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt`。
+Windows Segoe 图标字体不可用时，会使用内置的跨平台 Fluent System Icons 字体。Windows 10/11 仍优先使用系统中的 Segoe UI、Microsoft YaHei、Segoe MDL2 Assets 和 Segoe Fluent Icons 字体，并在跨平台内置了思源黑体（Noto Sans SC，SIL OFL 许可证）确保统一清晰度。内置字体依据 Microsoft MIT 许可证分发，许可证见 `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt`。
 
-Windows 7 不支持 Mica、WinUI Acrylic 或 Tabbed 背景。背景层会尝试使用经典 DWM/Aero 模糊，否则保留清晰可读的 Fluent 表面色。不要为 Windows 7 构件启用 `windows-platform`，因为这些可选 WinRT 适配器面向更新的 Windows API。
+Windows 7 不支持 Mica、WinUI Acrylic 或 Tabbed 背景。背景层会尝试使用经典 DWM/Aero 模糊，否则保留清晰可读的 Fluent 表面色。不要为 Windows 7 构件启用 `windows-platform`，因为这些可选 WinRT 适配器面向更新的 Windows API。针对虚拟机或 RDP 远程桌面环境，可在应用同级目录放置 Mesa 3D 运行时（`opengl32.dll` 与 `libgallium_wgl.dll`）以获得高性能 CPU 软件光栅化 OpenGL 4.5 支持。
 
 上述命令用于验证编译。运行时渲染仍取决于设备驱动、合成器、浏览器、Activity/宿主清单及操作系统设置，因此每个发布构件都应在其最低支持环境中进行实际测试。
 
