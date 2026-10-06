@@ -148,7 +148,7 @@ system settings.
 | Platform | Build configuration | Compatibility boundary |
 |---|---|---|
 | Windows 10/11 | Default features | Glow, system Segoe fonts and supported DWM materials |
-| Windows 7 | `--no-default-features --features glow,win7` | Compile-checked with the normal MSVC target; use a Win7-capable Rust target/toolchain for a runtime artifact |
+| Windows 7 | `RUSTFLAGS="-C target-feature=+crt-static" --no-default-features --features glow,win7` | Statically link CRT to prevent missing VCRUNTIME140 crashes; pair with Mesa 3D software rasterizer in VM/legacy GPU environments |
 | Web | `--target wasm32-unknown-unknown --no-default-features --features web` | Glow with WebGL 2, intended for Chromium 80+ |
 | Android 7+ | `--target aarch64-linux-android --no-default-features --features android-native-activity` | Set the host application's `minSdkVersion` to 24; final linking requires the Android NDK |
 | Linux | `--no-default-features --features glow,x11,wayland,accesskit` | Current GNOME/KDE Wayland and X11 sessions, plus Budgie/XFCE/MATE X11 sessions |

@@ -137,6 +137,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Build release Gallery without modern platform adapters
+        env:
+          RUSTFLAGS: "-C target-feature=+crt-static"
         run: >-
           cargo build --release --example demo --target x86_64-pc-windows-msvc
           --no-default-features --features glow,win7
