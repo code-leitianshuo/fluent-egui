@@ -3,20 +3,19 @@ use fluent_egui::prelude::*;
 use fluent_egui::winui::{
     self, AccentButton, AutoSuggestBox, BackdropKind, BreadcrumbBar, CalendarDatePicker,
     CalendarView, ContentDialog, ContentDialogAction, CornerRadiusTable, CounterControl,
-    CounterMode, DatePicker, DropDownButton, FluentCheckBox, FluentContentButton,
-    FluentDate, FluentIconCatalog, FluentProgressBar, FluentRadioButton,
-    FluentTime,
-    GalleryAnnotatedImage, GalleryCatalogGrid, GalleryCatalogItem, GalleryExample,
-    GalleryImageHotspot, GalleryPageHeader, GallerySettings, GallerySourceExpander,
-    GalleryTopicCard, HyperlinkButton, IconButton, InfoBadge, InfoBadgeKind, InfoBar, InfoBarKind,
-    NumberBox, PasswordBox, PersonPicture, PipsPager, ProgressRing, RatingControl, RepeatButton,
-    ResourceScopePreview, RichEditBox, RichTextBlock, SegmentedControl, SettingsChoiceRow,
-    SettingsExpander, SettingsNavigationRow, SpacingRamp, SplitButton, TabView, TeachingTip,
-    TemperatureConverterControl, ThemeConfig, TimePicker, TimePickerClock, Toast, ToggleButton,
-    ToggleSwitch, TriStateCheckBox, TypographyRamp, ValidatedPasswordBox, animated_page,
-    card_columns, combo_option, fluent_combo_box, fluent_text_edit, navigation_branch_item,
-    navigation_child_item, navigation_item, section_card, setting_row, settings_footer,
-    settings_group, validated_submit_button,
+    CounterMode, DatePicker, DropDownButton, FluentCheckBox, FluentContentButton, FluentDate,
+    FluentIconCatalog, FluentProgressBar, FluentRadioButton, FluentTime, GalleryAnnotatedImage,
+    GalleryCatalogGrid, GalleryCatalogItem, GalleryExample, GalleryImageHotspot, GalleryPageHeader,
+    GallerySettings, GallerySourceExpander, GalleryTopicCard, HyperlinkButton, IconButton,
+    InfoBadge, InfoBadgeKind, InfoBar, InfoBarKind, NumberBox, PasswordBox, PersonPicture,
+    PipsPager, ProgressRing, RatingControl, RepeatButton, ResourceScopePreview, RichEditBox,
+    RichTextBlock, SegmentedControl, SettingsChoiceRow, SettingsExpander, SettingsNavigationRow,
+    SpacingRamp, SplitButton, TabView, TeachingTip, TemperatureConverterControl, ThemeConfig,
+    TimePicker, TimePickerClock, Toast, ToggleButton, ToggleSwitch, TriStateCheckBox,
+    TypographyRamp, ValidatedPasswordBox, animated_page, card_columns, combo_option,
+    fluent_combo_box, fluent_text_edit, navigation_branch_item, navigation_child_item,
+    navigation_item, section_card, setting_row, settings_footer, settings_group,
+    validated_submit_button,
 };
 
 struct ControlEntry {
@@ -1490,7 +1489,10 @@ impl DemoApp {
     }
 
     fn navigate_to_control(&mut self, control_id: &str) -> bool {
-        if let Some(index) = CONTROL_CATALOG.iter().position(|entry| entry.id == control_id) {
+        if let Some(index) = CONTROL_CATALOG
+            .iter()
+            .position(|entry| entry.id == control_id)
+        {
             self.selected_control = index;
             self.show_all_controls = false;
             self.set_page(Page::Controls);
@@ -1537,7 +1539,11 @@ impl DemoApp {
 
     fn show_nav(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let avail_w = ui.available_width();
-        let nav_w = if avail_w > 0.0 { 224.0_f32.min(avail_w) } else { 224.0 };
+        let nav_w = if avail_w > 0.0 {
+            224.0_f32.min(avail_w)
+        } else {
+            224.0
+        };
         ui.set_min_width(nav_w);
         ui.set_max_width(nav_w);
         ui.horizontal(|ui| {
@@ -1549,7 +1555,6 @@ impl DemoApp {
             ui.label(RichText::new("WinUI Gallery").size(16.0).strong());
         });
         ui.add_space(10.0);
-
 
         let max_nav_height = (ui.available_height() - 70.0).max(160.0);
         egui::ScrollArea::vertical()
@@ -1861,7 +1866,10 @@ impl DemoApp {
         ui.horizontal(|ui| {
             if is_narrow {
                 let drawer_id = egui::Id::new("demo_narrow_nav_open");
-                let open = ui.ctx().data(|d| d.get_temp::<bool>(drawer_id)).unwrap_or(false);
+                let open = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<bool>(drawer_id))
+                    .unwrap_or(false);
                 if ui
                     .add(IconButton::new(FluentIcon::List).selected(open))
                     .on_hover_text("Toggle navigation")
@@ -1954,11 +1962,10 @@ impl DemoApp {
                         )
                     })
                     .collect();
-                if let Some(index) =
-                    winui::GalleryCatalogGrid::new("home_recent_grid", &items)
-                        .min_card_width(180.0)
-                        .max_columns(4)
-                        .show(ui)
+                if let Some(index) = winui::GalleryCatalogGrid::new("home_recent_grid", &items)
+                    .min_card_width(180.0)
+                    .max_columns(4)
+                    .show(ui)
                 {
                     self.selected_control = index;
                     self.show_all_controls = false;
@@ -1997,11 +2004,10 @@ impl DemoApp {
                         )
                     })
                     .collect();
-                if let Some(pos) =
-                    winui::GalleryCatalogGrid::new("home_favorites_grid", &items)
-                        .min_card_width(180.0)
-                        .max_columns(4)
-                        .show(ui)
+                if let Some(pos) = winui::GalleryCatalogGrid::new("home_favorites_grid", &items)
+                    .min_card_width(180.0)
+                    .max_columns(4)
+                    .show(ui)
                 {
                     self.selected_control = fav_indices[pos];
                     self.show_all_controls = false;
@@ -2544,11 +2550,16 @@ impl DemoApp {
                         fluent_text_edit(&mut self.suggest_text)
                             .hint_text("Search icons by name, code, or tags"),
                     );
-                    if let Some(entry) = winui::fluent_icon_catalog().get(self.collection_selected) {
+                    if let Some(entry) = winui::fluent_icon_catalog().get(self.collection_selected)
+                    {
                         ui.label(
-                            RichText::new(format!("Selected: {} ({})", entry.name, entry.code_glyph()))
-                                .size(13.0)
-                                .color(ui.visuals().weak_text_color()),
+                            RichText::new(format!(
+                                "Selected: {} ({})",
+                                entry.name,
+                                entry.code_glyph()
+                            ))
+                            .size(13.0)
+                            .color(ui.visuals().weak_text_color()),
                         );
                     }
                 });
@@ -5609,10 +5620,7 @@ if let Some(index) = list.show(ui).invoked {
                 self.checkbox_options = [value; 3];
             }
             for (index, option) in self.checkbox_options.iter_mut().enumerate() {
-                ui.add(FluentCheckBox::new(
-                    option,
-                    format!("Option {}", index + 1),
-                ));
+                ui.add(FluentCheckBox::new(option, format!("Option {}", index + 1)));
             }
             select_all = if self.checkbox_options.iter().all(|value| *value) {
                 Some(true)
@@ -6831,39 +6839,41 @@ if let Some(index) = list.show(ui).invoked {
     }
 
     fn show_command_bar_page(&mut self, ui: &mut egui::Ui) {
-        GalleryExample::new("A command bar with labels on the side and secondary commands overflow")
-            .show_with_options(
-                ui,
-                |ui| {
-                    winui::CommandBar::show_with_secondary(
-                        ui,
-                        "gallery_command_bar",
-                        |ui| {
-                            ui.add(winui::AppBarButton::new("New", FluentIcon::Add));
-                            ui.add(winui::AppBarButton::new("Open", FluentIcon::OpenFile));
-                            ui.add(winui::AppBarButton::new("Save", FluentIcon::Save));
-                            ui.add(winui::AppBarSeparator);
-                            ui.add(winui::AppBarToggleButton::new(
-                                &mut self.toggle_button,
-                                "Favorite",
-                                FluentIcon::Favorite,
-                            ));
-                        },
-                        Some(|ui: &mut egui::Ui| {
-                            if ui.add(FluentButton::new("Settings")).clicked() {
-                                ui.close();
-                            }
-                            if ui.add(FluentButton::new("About")).clicked() {
-                                ui.close();
-                            }
-                        }),
-                    );
-                },
-                |ui| {
-                    ui.add(FluentCheckBox::new(&mut self.compact_mode, "IsOpen"));
-                    ui.label("DefaultLabelPosition: Right");
-                },
-            );
+        GalleryExample::new(
+            "A command bar with labels on the side and secondary commands overflow",
+        )
+        .show_with_options(
+            ui,
+            |ui| {
+                winui::CommandBar::show_with_secondary(
+                    ui,
+                    "gallery_command_bar",
+                    |ui| {
+                        ui.add(winui::AppBarButton::new("New", FluentIcon::Add));
+                        ui.add(winui::AppBarButton::new("Open", FluentIcon::OpenFile));
+                        ui.add(winui::AppBarButton::new("Save", FluentIcon::Save));
+                        ui.add(winui::AppBarSeparator);
+                        ui.add(winui::AppBarToggleButton::new(
+                            &mut self.toggle_button,
+                            "Favorite",
+                            FluentIcon::Favorite,
+                        ));
+                    },
+                    Some(|ui: &mut egui::Ui| {
+                        if ui.add(FluentButton::new("Settings")).clicked() {
+                            ui.close();
+                        }
+                        if ui.add(FluentButton::new("About")).clicked() {
+                            ui.close();
+                        }
+                    }),
+                );
+            },
+            |ui| {
+                ui.add(FluentCheckBox::new(&mut self.compact_mode, "IsOpen"));
+                ui.label("DefaultLabelPosition: Right");
+            },
+        );
         GallerySourceExpander::new(
             "command_bar_source",
             "CommandBar::show_with_secondary(ui, \"cmd_bar\", |ui| add_commands(ui), Some(|ui| add_secondary(ui)))",
@@ -7579,12 +7589,9 @@ if let Some(index) = list.show(ui).invoked {
                                         ui.painter().rect_filled(rect, 0, color);
                                     }
                                 });
-                                ui.add(
-                                    egui::Image::new(&self.slices_texture).fit_to_exact_size(vec2(
-                                        (size - 30.0).max(20.0),
-                                        (size * 0.55).max(20.0),
-                                    )),
-                                );
+                                ui.add(egui::Image::new(&self.slices_texture).fit_to_exact_size(
+                                    vec2((size - 30.0).max(20.0), (size * 0.55).max(20.0)),
+                                ));
                                 ui.vertical_centered(|ui| {
                                     ui.label("This is text.");
                                 });
@@ -8491,7 +8498,10 @@ if let Some(index) = list.show(ui).invoked {
                             });
                         }
                         for item in 1..=5 {
-                            ui.add_sized([360.0, 36.0], FluentButton::subtle(format!("Item {item}")));
+                            ui.add_sized(
+                                [360.0, 36.0],
+                                FluentButton::subtle(format!("Item {item}")),
+                            );
                         }
                     });
                     if response.refresh_requested {
@@ -8500,7 +8510,10 @@ if let Some(index) = list.show(ui).invoked {
                     ui.label(format!("Refresh count: {}", self.repeat_count));
                 },
                 |ui| {
-                    ui.add(FluentCheckBox::new(&mut self.toggle_button, "Is Refreshing"));
+                    ui.add(FluentCheckBox::new(
+                        &mut self.toggle_button,
+                        "Is Refreshing",
+                    ));
                 },
             );
             GallerySourceExpander::new(
@@ -10157,8 +10170,11 @@ if let Some(index) = list.show(ui).invoked {
                 ui.ctx().request_repaint();
             }
         });
-        GallerySourceExpander::new("text_box_simple_source", "fluent_egui::winui::text_box(ui, &mut text, 280.0)")
-            .show(ui);
+        GallerySourceExpander::new(
+            "text_box_simple_source",
+            "fluent_egui::winui::text_box(ui, &mut text, 280.0)",
+        )
+        .show(ui);
         ui.add_space(12.0);
 
         GalleryExample::new("A TextBox with a header and placeholder text.").show(ui, |ui| {
@@ -10518,7 +10534,9 @@ if let Some(index) = list.show(ui).invoked {
 
         let toolbar_resp = winui::StoragePickers::new()
             .open_request(winui::StoragePickerRequest::open_file().file_filter("All Files (*)"))
-            .save_request(winui::StoragePickerRequest::save_file().suggested_file_name("document.txt"))
+            .save_request(
+                winui::StoragePickerRequest::save_file().suggested_file_name("document.txt"),
+            )
             .folder_request(winui::StoragePickerRequest::pick_folder())
             .show(ui);
         if let Some(req) = toolbar_resp.active_request {
@@ -10762,7 +10780,10 @@ if let Some(index) = list.show(ui).invoked {
                         .view_mode(Self::view_mode_from_index(ex_folder_view));
                     folder_output = format!(
                         "Dispatched StoragePickerRequest::{:?} (commit='{}', loc={:?}, mode={:?})",
-                        req.kind, req.commit_button_text, req.suggested_start_location, req.view_mode
+                        req.kind,
+                        req.commit_button_text,
+                        req.suggested_start_location,
+                        req.view_mode
                     );
                 }
                 ui.add_space(8.0);
@@ -11034,12 +11055,13 @@ if let Some(index) = list.show(ui).invoked {
                     winui::MenuBar::new(&menus).show(ui);
                 }
                 "SplitButton" => {
-                    let split_resp = winui::SplitButton::new("Save")
-                        .icon(FluentIcon::Save)
-                        .show(ui, |ui| {
-                            combo_option(ui, "Save as", false);
-                            combo_option(ui, "Save a copy", false);
-                        });
+                    let split_resp =
+                        winui::SplitButton::new("Save")
+                            .icon(FluentIcon::Save)
+                            .show(ui, |ui| {
+                                combo_option(ui, "Save as", false);
+                                combo_option(ui, "Save a copy", false);
+                            });
                     if split_resp.response.clicked() {
                         self.toast_until = ui.input(|i| i.time) + 2.0;
                     }
@@ -11586,14 +11608,10 @@ if let Some(index) = list.show(ui).invoked {
                 }
                 "RelativePanel" => {
                     winui::RelativePanel::new(vec2(460.0, 180.0)).show(ui, |panel| {
-                        let top_left = panel.align_top_left(
-                            vec2(112.0, 32.0),
-                            FluentButton::new("Top left"),
-                        );
-                        let _center = panel.center_in_panel(
-                            vec2(112.0, 32.0),
-                            AccentButton::new("Centered"),
-                        );
+                        let top_left =
+                            panel.align_top_left(vec2(112.0, 32.0), FluentButton::new("Top left"));
+                        let _center =
+                            panel.center_in_panel(vec2(112.0, 32.0), AccentButton::new("Centered"));
                         let _bottom_right = panel.align_bottom_right(
                             vec2(112.0, 32.0),
                             FluentButton::new("Bottom right"),
@@ -11756,8 +11774,11 @@ if let Some(index) = list.show(ui).invoked {
                     ));
                 }
                 "AppNotification" => {
-                    let notif = winui::AppNotification::new("Download complete", "The file is ready to open.")
-                        .show(ui);
+                    let notif = winui::AppNotification::new(
+                        "Download complete",
+                        "The file is ready to open.",
+                    )
+                    .show(ui);
                     if notif.send_clicked {
                         self.toast_until = ui.input(|i| i.time) + 2.0;
                     }

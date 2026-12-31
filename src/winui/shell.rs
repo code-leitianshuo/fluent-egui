@@ -2,9 +2,7 @@ use std::time::Duration;
 
 use eframe::{App, CreationContext, Frame, NativeOptions, Renderer, egui};
 
-use super::{
-    BackdropStatus, ThemeConfig, apply_theme, install, sync_window_backdrop,
-};
+use super::{BackdropStatus, ThemeConfig, apply_theme, install, sync_window_backdrop};
 
 /// Rendering backend used by the native eframe shell.
 ///
@@ -246,9 +244,11 @@ where
         options,
         Box::new(move |cc| {
             install(&cc.egui_ctx, config);
-            let status = cc.winit_window().map_or(BackdropStatus::Unsupported, |window| {
-                sync_window_backdrop(window, config.theme, config.backdrop)
-            });
+            let status = cc
+                .winit_window()
+                .map_or(BackdropStatus::Unsupported, |window| {
+                    sync_window_backdrop(window, config.theme, config.backdrop)
+                });
             let active_transparent = window_transparent
                 && matches!(status, BackdropStatus::Applied)
                 && !matches!(config.backdrop, super::BackdropKind::None);
@@ -502,4 +502,3 @@ mod tests {
         assert_eq!(opts.viewport.min_inner_size, Some(egui::vec2(480.0, 360.0)));
     }
 }
-

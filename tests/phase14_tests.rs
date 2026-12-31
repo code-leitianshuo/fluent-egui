@@ -1,10 +1,10 @@
 use eframe::egui::{self, Pos2, Rect, TextureId, vec2};
 use fluent_egui::winui::{
-    combo_option, install, section_card, setting_row, text_box, AnimatedIcon, AutoSuggestBox,
-    ColorGuidance, FluentButton, FluentIcon, FluentImage, FluentTheme, GalleryExample,
-    GalleryPageHeader, PageTransition, PipsPager, RelativePanel, RepeatButton, RichEditBox,
-    ScrollViewer, SelectorBar, SoundControl, SplitView, TeachingTip, ThemeConfig, TitleBar,
-    ToggleSwitch,
+    AnimatedIcon, AutoSuggestBox, ColorGuidance, FluentButton, FluentIcon, FluentImage,
+    FluentTheme, GalleryExample, GalleryPageHeader, PageTransition, PipsPager, RelativePanel,
+    RepeatButton, RichEditBox, ScrollViewer, SelectorBar, SoundControl, SplitView, TeachingTip,
+    ThemeConfig, TitleBar, ToggleSwitch, combo_option, install, section_card, setting_row,
+    text_box,
 };
 
 fn test_context() -> egui::Context {
@@ -38,8 +38,7 @@ fn test_toggle_switch_safe_label_clip() {
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 let resp = ui.add(
-                    ToggleSwitch::new(&mut on)
-                        .label("A very long toggle switch header label"),
+                    ToggleSwitch::new(&mut on).label("A very long toggle switch header label"),
                 );
                 assert!(!resp.rect.is_negative());
             },
@@ -163,11 +162,7 @@ fn test_gallery_page_header_and_example_wrapping() {
 
         let opt_resp = GalleryExample::new("Example With Options")
             .description("Options Description")
-            .show_with_options(
-                ui,
-                |ui| ui.label("Preview"),
-                |ui| ui.label("Controls"),
-            );
+            .show_with_options(ui, |ui| ui.label("Preview"), |ui| ui.label("Controls"));
         assert!(!opt_resp.response.rect.is_negative());
     });
 }
@@ -212,11 +207,7 @@ fn test_split_view_negative_width_clamping() {
         let resp = SplitView::new(true)
             .pane_width(-120.0)
             .compact_pane_width(-40.0)
-            .show(
-                ui,
-                |ui| ui.label("Pane"),
-                |ui| ui.label("Content"),
-            );
+            .show(ui, |ui| ui.label("Pane"), |ui| ui.label("Content"));
         assert!(!resp.response.rect.is_negative());
     });
 }
@@ -322,7 +313,10 @@ fn test_fluent_image_negative_size() {
     // P14-19: FluentImage size clamped to max(Vec2::ZERO)
     let ctx = test_context();
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let resp = ui.add(FluentImage::new(TextureId::Managed(0), vec2(-100.0, -100.0)));
+        let resp = ui.add(FluentImage::new(
+            TextureId::Managed(0),
+            vec2(-100.0, -100.0),
+        ));
         assert!(!resp.rect.is_negative());
     });
 }

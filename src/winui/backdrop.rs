@@ -184,7 +184,8 @@ mod platform {
 
         let previous = BACKDROP_CACHE.with(|cache| cache.borrow().get(&raw_hwnd).copied());
         if let Some((prev_dark, prev_material, _)) = previous
-            && prev_dark == theme.is_dark() && prev_material == material_key
+            && prev_dark == theme.is_dark()
+            && prev_material == material_key
         {
             return BackdropStatus::Applied;
         }

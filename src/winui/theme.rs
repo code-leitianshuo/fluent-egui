@@ -508,15 +508,16 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
         _ => (safe_opacity * 255.0).round() as u8,
     };
     let is_acrylic = matches!(config.backdrop, BackdropKind::Acrylic);
-    let solid_nav = matches!(config.backdrop, BackdropKind::None)
-        || (cfg!(not(windows)) && !is_acrylic);
+    let solid_nav =
+        matches!(config.backdrop, BackdropKind::None) || (cfg!(not(windows)) && !is_acrylic);
     let nav_opacity = if solid_nav {
         opacity
     } else {
         opacity.saturating_sub(72)
     };
     if config.theme.is_dark() {
-        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic {
+        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic
+        {
             (
                 ((220.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(235),
                 ((210.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(225),
@@ -564,7 +565,8 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
             shadow: Color32::from_rgba_unmultiplied(0, 0, 0, 76),
         }
     } else {
-        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic {
+        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic
+        {
             (
                 ((225.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(235),
                 ((215.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(225),
@@ -931,7 +933,9 @@ pub(crate) fn install_system_fonts(ctx: &egui::Context) {
 fn safe_windows_fonts_dir() -> PathBuf {
     if let Some(windir) = std::env::var_os("WINDIR").map(PathBuf::from)
         && windir.is_absolute()
-        && !windir.components().any(|c| matches!(c, std::path::Component::ParentDir))
+        && !windir
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
     {
         return windir.join("Fonts");
     }
@@ -949,7 +953,10 @@ fn read_first(paths: &[PathBuf]) -> Option<Vec<u8>> {
         let mut file = fs::File::open(path).ok()?;
         use std::io::Read;
         let mut buffer = Vec::with_capacity(meta.len() as usize);
-        file.by_ref().take(MAX_FONT_SIZE + 1).read_to_end(&mut buffer).ok()?;
+        file.by_ref()
+            .take(MAX_FONT_SIZE + 1)
+            .read_to_end(&mut buffer)
+            .ok()?;
         if buffer.len() > MAX_FONT_SIZE as usize {
             return None;
         }
@@ -1110,7 +1117,10 @@ mod tests {
     fn safe_fonts_dir_and_reading() {
         let dir = safe_windows_fonts_dir();
         assert!(dir.is_absolute());
-        assert!(!dir.components().any(|c| matches!(c, std::path::Component::ParentDir)));
+        assert!(
+            !dir.components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        );
 
         // Non-existent path returns None
         assert!(read_first(&[PathBuf::from(r"C:\NonExistentFontFile12345.ttf")]).is_none());
@@ -1176,5 +1186,24 @@ mod tests {
         assert!(p_acrylic.app_bg.a() < p_opaque.app_bg.a());
         assert!(p_acrylic.card_bg.a() < p_opaque.card_bg.a());
         assert!(p_acrylic.control_bg.a() < p_opaque.control_bg.a());
+    }
+
+    #[test]
+    fn contrast_foreground_selects_readable_text_and_handles_nan_opacity() {
+        assert_eq!(
+            contrast_foreground(Color32::from_rgb(12, 12, 12), Color32::BLACK),
+            Color32::WHITE
+        );
+        assert_eq!(
+            contrast_foreground(Color32::from_rgb(245, 245, 245), Color32::WHITE),
+            Color32::BLACK
+        );
+        assert_eq!(
+            ThemeConfig::new(FluentTheme::Light).material_opacity,
+            if cfg!(windows) { 0.70 } else { 1.0 }
+        );
+        let style =
+            cached_style(ThemeConfig::new(FluentTheme::Dark).with_material_opacity(f32::NAN));
+        assert!(style.visuals.dark_mode);
     }
 }

@@ -321,10 +321,7 @@ impl<'a> TemperatureConverterControl<'a> {
             .filter(|v| v.is_finite());
         let mut convert_response = ui
             .add_enabled_ui(parsed.is_some(), |ui| {
-                ui.add_sized(
-                    [width, 32.0],
-                    FluentButton::new("Convert to Fahrenheit"),
-                )
+                ui.add_sized([width, 32.0], FluentButton::new("Convert to Fahrenheit"))
             })
             .inner;
         if convert_response.clicked() {
@@ -452,4 +449,3 @@ mod tests {
         });
     }
 }
-

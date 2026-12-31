@@ -197,8 +197,7 @@ fn brush_group(ui: &mut Ui, title: &str, subtitle: &str, tiles: &[BrushTile], p:
                                     tile.foreground,
                                 ),
                             );
-                            name_job.wrap =
-                                egui::text::TextWrapping::truncate_at_width(name_max_w);
+                            name_job.wrap = egui::text::TextWrapping::truncate_at_width(name_max_w);
                             let name_g = ui.painter().layout_job(name_job);
                             painter.galley(
                                 pos2(rect.left() + 12.0, rect.top() + 14.0),

@@ -4,8 +4,7 @@ use eframe::egui::{
 };
 
 use super::{
-    ButtonKind, FluentButton, FluentIcon, FluentTheme, ProgressRing, SegmentedControl,
-    palette,
+    ButtonKind, FluentButton, FluentIcon, FluentTheme, ProgressRing, SegmentedControl, palette,
 };
 
 fn current_palette(ui: &Ui) -> super::FluentPalette {
@@ -100,7 +99,9 @@ fn collection_row(ui: &mut Ui, item: &CollectionItem, selected: bool, height: f3
         pos2(text_x, rect.top()),
         pos2((rect.right() - 8.0).max(text_x), rect.bottom()),
     );
-    let text_painter = ui.painter().with_clip_rect(text_clip.intersect(ui.clip_rect()));
+    let text_painter = ui
+        .painter()
+        .with_clip_rect(text_clip.intersect(ui.clip_rect()));
     if item.subtitle.is_empty() {
         text_painter.text(
             pos2(text_x, rect.center().y - 0.5),
@@ -487,7 +488,9 @@ impl<'a> GridView<'a> {
         } else {
             1
         };
-        let columns = self.max_columns.map_or(columns, |max| columns.min(max.max(1)));
+        let columns = self
+            .max_columns
+            .map_or(columns, |max| columns.min(max.max(1)));
         let eff_spacing = if columns > 1 && avail_w.is_finite() && avail_w > 0.0 {
             let used_w = safe_tile_w * columns as f32 + self.spacing.x * (columns - 1) as f32;
             let residual = avail_w - used_w;
@@ -505,17 +508,21 @@ impl<'a> GridView<'a> {
         let eff_tile_size = vec2(safe_tile_w, self.tile_size.y).max(Vec2::ZERO);
         let p = current_palette(ui);
         let mut changed = false;
-        let grid_id = self.id_salt.unwrap_or_else(|| ui.next_auto_id().with("grid_view"));
+        let grid_id = self
+            .id_salt
+            .unwrap_or_else(|| ui.next_auto_id().with("grid_view"));
         let response = egui::Grid::new(grid_id)
             .num_columns(columns)
             .spacing(eff_spacing)
             .show(ui, |ui| {
-                let selected_set: Option<std::collections::HashSet<usize>> = match self.selection_mode {
-                    GridSelectionMode::Multiple | GridSelectionMode::Extended => {
-                        self.selected_indices.as_deref().map(|s| s.iter().copied().collect())
-                    }
-                    _ => None,
-                };
+                let selected_set: Option<std::collections::HashSet<usize>> =
+                    match self.selection_mode {
+                        GridSelectionMode::Multiple | GridSelectionMode::Extended => self
+                            .selected_indices
+                            .as_deref()
+                            .map(|s| s.iter().copied().collect()),
+                        _ => None,
+                    };
                 let total = self.items.len();
                 for display_index in 0..total {
                     let index = if self.reverse {
@@ -547,7 +554,9 @@ impl<'a> GridView<'a> {
                         Stroke::new(1.0, p.control_border),
                         StrokeKind::Inside,
                     );
-                    let tile_painter = ui.painter().with_clip_rect(rect.shrink2(vec2(6.0, 2.0)).intersect(ui.clip_rect()));
+                    let tile_painter = ui
+                        .painter()
+                        .with_clip_rect(rect.shrink2(vec2(6.0, 2.0)).intersect(ui.clip_rect()));
                     tile_painter.text(
                         rect.center() - vec2(0.0, 7.0),
                         Align2::CENTER_CENTER,
@@ -1158,7 +1167,6 @@ impl<'a> TreeView<'a> {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(mut self, ui: &mut Ui) -> Response {
-
         fn show_node(
             ui: &mut Ui,
             node: &TreeNode,
@@ -1318,10 +1326,7 @@ impl<'a> FlipView<'a> {
             *self.selected = 0;
             let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
             let inner = ui
-                .scope_builder(
-                    egui::UiBuilder::new().max_rect(rect),
-                    |ui| add_page(ui, 0),
-                )
+                .scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| add_page(ui, 0))
                 .inner;
             return InnerResponse { inner, response };
         }
@@ -1382,7 +1387,11 @@ impl<'a> FlipView<'a> {
                 pos2(frame_rect.right() - 20.0, frame_rect.center().y),
                 btn_size,
             );
-            let btn = ui.interact(right_rect, response.response.id.with("next"), Sense::click());
+            let btn = ui.interact(
+                right_rect,
+                response.response.id.with("next"),
+                Sense::click(),
+            );
             if is_hovered || btn.hovered() {
                 let fill = if btn.is_pointer_button_down_on() {
                     p.control_pressed
@@ -1629,7 +1638,11 @@ impl Widget for AnnotatedScrollBar<'_> {
         let avail_w = ui.available_width();
         let avail_h = ui.available_height();
         let default_width: f32 = if has_labels { 90.0 } else { 24.0 };
-        let width = if avail_w > 0.0 { default_width.min(avail_w) } else { default_width };
+        let width = if avail_w > 0.0 {
+            default_width.min(avail_w)
+        } else {
+            default_width
+        };
         let height = if avail_h > 0.0 {
             self.height.min(avail_h).max(32.0)
         } else {
@@ -1659,7 +1672,10 @@ impl Widget for AnnotatedScrollBar<'_> {
             }
         }
         ui.painter().rect_filled(
-            egui::Rect::from_center_size(pos2(rail_x, track.center().y), vec2(2.0, track_h.max(0.0))),
+            egui::Rect::from_center_size(
+                pos2(rail_x, track.center().y),
+                vec2(2.0, track_h.max(0.0)),
+            ),
             2,
             p.progress_track,
         );
@@ -1691,7 +1707,9 @@ impl Widget for AnnotatedScrollBar<'_> {
                 pos2(rect.left(), rect.top()),
                 pos2((rail_x - 6.0).max(rect.left()), rect.bottom()),
             );
-            let label_painter = ui.painter().with_clip_rect(label_clip.intersect(ui.clip_rect()));
+            let label_painter = ui
+                .painter()
+                .with_clip_rect(label_clip.intersect(ui.clip_rect()));
             let mut last_label_y = f32::NEG_INFINITY;
             for label in labels {
                 let y = egui::lerp(track.y_range(), label.offset.clamp(0.0, 1.0));
@@ -1843,7 +1861,14 @@ impl PullToRefresh {
         let inner = ui
             .vertical(|ui| {
                 let (header_rect, header_resp) = ui.allocate_exact_size(
-                    vec2(ui.available_width(), if pull_dist > 0.0 || refreshing { 36.0 } else { 28.0 }),
+                    vec2(
+                        ui.available_width(),
+                        if pull_dist > 0.0 || refreshing {
+                            36.0
+                        } else {
+                            28.0
+                        },
+                    ),
                     Sense::drag(),
                 );
 
@@ -2012,21 +2037,23 @@ impl<'a> SemanticZoom<'a> {
         grouped_view: impl FnOnce(&mut Ui) -> R,
     ) -> (Response, R) {
         let mut selected = usize::from(*self.zoomed_out);
-        let mut control_resp = ui.horizontal(|ui| {
-            let seg = ui.add_enabled(
-                self.can_change_views,
-                SegmentedControl::new(&mut selected, ["Detailed", "Grouped"]),
-            );
-            let toggle_btn = ui.add_enabled(
-                self.can_change_views,
-                FluentButton::new(if selected == 0 { "Zoom Out" } else { "Zoom In" })
-                    .kind(ButtonKind::Subtle),
-            );
-            if toggle_btn.clicked() {
-                selected = 1 - selected;
-            }
-            seg | toggle_btn
-        }).inner;
+        let mut control_resp = ui
+            .horizontal(|ui| {
+                let seg = ui.add_enabled(
+                    self.can_change_views,
+                    SegmentedControl::new(&mut selected, ["Detailed", "Grouped"]),
+                );
+                let toggle_btn = ui.add_enabled(
+                    self.can_change_views,
+                    FluentButton::new(if selected == 0 { "Zoom Out" } else { "Zoom In" })
+                        .kind(ButtonKind::Subtle),
+                );
+                if toggle_btn.clicked() {
+                    selected = 1 - selected;
+                }
+                seg | toggle_btn
+            })
+            .inner;
 
         let next = selected == 1;
         if next != *self.zoomed_out {
@@ -2046,21 +2073,23 @@ impl<'a> SemanticZoom<'a> {
 impl Widget for SemanticZoom<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let mut selected = usize::from(*self.zoomed_out);
-        let mut response = ui.horizontal(|ui| {
-            let seg = ui.add_enabled(
-                self.can_change_views,
-                SegmentedControl::new(&mut selected, ["Detailed", "Grouped"]),
-            );
-            let toggle_btn = ui.add_enabled(
-                self.can_change_views,
-                FluentButton::new(if selected == 0 { "Zoom Out" } else { "Zoom In" })
-                    .kind(ButtonKind::Subtle),
-            );
-            if toggle_btn.clicked() {
-                selected = 1 - selected;
-            }
-            seg | toggle_btn
-        }).inner;
+        let mut response = ui
+            .horizontal(|ui| {
+                let seg = ui.add_enabled(
+                    self.can_change_views,
+                    SegmentedControl::new(&mut selected, ["Detailed", "Grouped"]),
+                );
+                let toggle_btn = ui.add_enabled(
+                    self.can_change_views,
+                    FluentButton::new(if selected == 0 { "Zoom Out" } else { "Zoom In" })
+                        .kind(ButtonKind::Subtle),
+                );
+                if toggle_btn.clicked() {
+                    selected = 1 - selected;
+                }
+                seg | toggle_btn
+            })
+            .inner;
 
         let next = selected == 1;
         if next != *self.zoomed_out {
@@ -2231,9 +2260,17 @@ impl SwipeControl {
         let response = ui
             .horizontal(|ui| {
                 let avail = ui.available_width();
-                let spacing = if self.reveal { ui.spacing().item_spacing.x } else { 0.0 };
+                let spacing = if self.reveal {
+                    ui.spacing().item_spacing.x
+                } else {
+                    0.0
+                };
                 let net_avail = (avail - spacing).max(0.0);
-                let action_width = if self.reveal { (net_avail * 0.4).clamp(0.0, 96.0) } else { 0.0 };
+                let action_width = if self.reveal {
+                    (net_avail * 0.4).clamp(0.0, 96.0)
+                } else {
+                    0.0
+                };
                 let row_width = (net_avail - action_width).max(0.0);
                 let (rect, row) =
                     ui.allocate_exact_size(vec2(row_width, 44.0), Sense::click_and_drag());
@@ -2337,9 +2374,7 @@ mod tests {
         let compute = |avail_w: f32| {
             let step_w = tile_size.x + spacing.x;
             if avail_w.is_finite() && avail_w > 0.0 && step_w > 0.0 {
-                ((avail_w + spacing.x) / step_w)
-                    .floor()
-                    .clamp(1.0, 512.0) as usize
+                ((avail_w + spacing.x) / step_w).floor().clamp(1.0, 512.0) as usize
             } else {
                 1
             }
@@ -2473,12 +2508,11 @@ mod tests {
                 assert!(!p2r.refresh_requested);
 
                 let mut zoomed_out = true;
-                let (zoom_resp, val_resp) = SemanticZoom::new(&mut zoomed_out)
-                    .show(
-                        ui,
-                        |ui| ui.label("Detailed view"),
-                        |ui| ui.label("Grouped view"),
-                    );
+                let (zoom_resp, val_resp) = SemanticZoom::new(&mut zoomed_out).show(
+                    ui,
+                    |ui| ui.label("Detailed view"),
+                    |ui| ui.label("Grouped view"),
+                );
                 assert!(zoom_resp.rect.is_positive());
                 assert!(val_resp.rect.is_positive());
             });
@@ -2522,9 +2556,8 @@ mod tests {
                 // 2. FlipView in 320px narrow container
                 ui.allocate_ui(vec2(320.0, 200.0), |ui| {
                     let mut selected = 0;
-                    let resp = FlipView::new(&mut selected, 3).show(ui, |ui, page| {
-                        ui.label(format!("Page {page}"))
-                    });
+                    let resp = FlipView::new(&mut selected, 3)
+                        .show(ui, |ui, page| ui.label(format!("Page {page}")));
                     assert!(
                         resp.response.rect.width() <= 320.0 + 1.0,
                         "FlipView width {} should not exceed container 320.0",
@@ -2583,6 +2616,3 @@ mod tests {
         });
     }
 }
-
-
-

@@ -377,13 +377,25 @@ impl<'a> FluentIconCatalog<'a> {
                     });
                     ui.separator();
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Icon name").size(12.0).color(p.text_secondary));
+                    ui.label(
+                        RichText::new("Icon name")
+                            .size(12.0)
+                            .color(p.text_secondary),
+                    );
                     ui.label(RichText::new(&selected.name).monospace());
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Text glyph").size(12.0).color(p.text_secondary));
+                    ui.label(
+                        RichText::new("Text glyph")
+                            .size(12.0)
+                            .color(p.text_secondary),
+                    );
                     ui.label(RichText::new(selected.text_glyph()).monospace());
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Code glyph").size(12.0).color(p.text_secondary));
+                    ui.label(
+                        RichText::new("Code glyph")
+                            .size(12.0)
+                            .color(p.text_secondary),
+                    );
                     ui.label(RichText::new(selected.code_glyph()).monospace());
                     ui.add_space(4.0);
                     ui.label(RichText::new("Tags").size(12.0).color(p.text_secondary));
@@ -450,5 +462,22 @@ mod tests {
         assert!(!wifi.matches("nonexistent_tag_xyz_12345"));
         assert_eq!(wifi.code_glyph(), format!("\\u{{{}}}", wifi.code));
         assert_eq!(wifi.text_glyph(), format!("&#x{};", wifi.code));
+    }
+
+    #[test]
+    fn display_glyph_remaps_mismatched_segoe_codepoints_off_windows() {
+        let catalog = fluent_icon_catalog();
+        for name in ["GlobalNavButton", "Wifi", "Bluetooth", "Airplane"] {
+            let entry = catalog.iter().find(|icon| icon.name == name).unwrap();
+            #[cfg(not(windows))]
+            assert_ne!(
+                entry.display_glyph(),
+                entry.glyph,
+                "expected {name} to remap from raw Segoe codepoint U+{:04X}",
+                entry.glyph as u32
+            );
+            #[cfg(windows)]
+            assert_eq!(entry.display_glyph(), entry.glyph);
+        }
     }
 }

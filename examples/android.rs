@@ -25,7 +25,10 @@ mod activity {
                             .inner_margin(egui::Margin::same(16))
                             .show(ui, |ui| {
                                 ui.winui(|ui| {
-                                    ui.page_header("Fluent Android", "Activity-hosted Glow renderer");
+                                    ui.page_header(
+                                        "Fluent Android",
+                                        "Activity-hosted Glow renderer",
+                                    );
                                     ui.card("Device", "Android 7.0 and newer", |ui| {
                                         ui.toggle(&mut self.enabled, "Enable notifications");
                                     });

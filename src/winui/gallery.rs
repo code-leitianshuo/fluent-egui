@@ -3,8 +3,8 @@ use eframe::egui::{
 };
 
 use super::{
-    DropDownButton, FluentIcon, FluentTheme, IconButton, TeachingTip, combo_option,
-    icon_font_id, palette,
+    DropDownButton, FluentIcon, FluentTheme, IconButton, TeachingTip, combo_option, icon_font_id,
+    palette,
 };
 
 fn current_palette(ui: &Ui) -> super::FluentPalette {
@@ -457,9 +457,9 @@ impl<'a> GalleryCatalogGrid<'a> {
         let avail_w = ui.available_width().max(0.0);
         let column_count = (((avail_w + gap) / (self.min_card_width + gap)).floor() as usize)
             .clamp(1, self.max_columns.max(1));
-        let card_width =
-            ((avail_w - gap * (column_count.saturating_sub(1) as f32)) / column_count as f32)
-                .max(0.0);
+        let card_width = ((avail_w - gap * (column_count.saturating_sub(1) as f32))
+            / column_count as f32)
+            .max(0.0);
         let mut clicked = None;
         egui::Grid::new(self.id)
             .num_columns(column_count)
@@ -754,7 +754,11 @@ impl GalleryExample {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<R> {
         let p = current_palette(ui);
         ui.add(egui::Label::new(egui::RichText::new(self.title).size(14.0).strong()).wrap());
         ui.add_space(8.0);
@@ -868,7 +872,10 @@ impl GalleryExample {
                     let height = height_example.max(height_options).max(36.0);
                     let divider_x = top_left.x + example_width + spacing * 0.5;
                     ui.painter().line_segment(
-                        [pos2(divider_x, top_left.y), pos2(divider_x, top_left.y + height)],
+                        [
+                            pos2(divider_x, top_left.y),
+                            pos2(divider_x, top_left.y + height),
+                        ],
                         Stroke::new(1.0, p.card_border),
                     );
                     ui.advance_cursor_after_rect(Rect::from_min_size(
@@ -1047,9 +1054,8 @@ mod tests {
             egui::CentralPanel::default().show(ctx, |ui| {
                 // In a 180px narrow viewport, GalleryExample must not force width to 240px
                 ui.allocate_ui(egui::vec2(180.0, 100.0), |ui| {
-                    let res = super::GalleryExample::new("Title").show(ui, |ui| {
-                        ui.label("Content")
-                    });
+                    let res =
+                        super::GalleryExample::new("Title").show(ui, |ui| ui.label("Content"));
                     assert!(
                         res.response.rect.width() <= 180.0 + 1.0,
                         "GalleryExample width {} should not exceed 180.0",
@@ -1074,6 +1080,22 @@ mod tests {
             });
         });
     }
+
+    #[test]
+    fn gallery_example_spans_full_available_width() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.allocate_ui(egui::vec2(500.0, 120.0), |ui| {
+                    let res = super::GalleryExample::new("Full").show(ui, |ui| ui.label("Hi"));
+                    assert!(
+                        res.response.rect.width() >= 490.0,
+                        "expected GalleryExample to span container width, got {}",
+                        res.response.rect.width()
+                    );
+                });
+            });
+        });
+    }
 }
-
-

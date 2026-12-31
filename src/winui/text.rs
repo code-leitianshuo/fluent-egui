@@ -1,6 +1,4 @@
-use eframe::egui::{
-    self, Align, Align2, Layout, Margin, Response, Sense, Ui, Widget, pos2, vec2,
-};
+use eframe::egui::{self, Align, Align2, Layout, Margin, Response, Sense, Ui, Widget, pos2, vec2};
 
 use super::fluent_text_edit;
 
@@ -442,11 +440,9 @@ impl Widget for RichTextBlock {
         } else {
             raw_w
         };
-        ui.allocate_ui_with_layout(
-            vec2(width, 0.0),
-            Layout::left_to_right(Align::Min),
-            |ui| ui.add(egui::Label::new(self.text).wrap()),
-        )
+        ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::left_to_right(Align::Min), |ui| {
+            ui.add(egui::Label::new(self.text).wrap())
+        })
         .inner
     }
 }

@@ -1,14 +1,14 @@
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use fluent_egui::winui::{
-    install, AcrylicBrush, AnimatedVisualPlayer, AppNotification, AppWindow,
-    BadgeNotificationManager, CaptureElement, ClipboardControl, CollectionItem, ColorPicker,
-    ConnectedAnimation, ContentIsland, DropDownButton, FluentIcon, GridSelectionMode, GridView,
-    ImagePlaceholder, ImplicitTransition, ItemsRepeater, JumpList, LineElement, MapControl,
-    MapStyle, MediaPlayerElement, MenuItem, MultipleWindows, PageTransition, ParallaxView,
-    PlaybackStatus, PullToRefresh, RadialGradientBrush, RelativePanel, SemanticZoom, ShapeElement,
-    ShapeKind, SoundControl, StandardUICommand, StandardUICommandKind, StoragePickers, Stretch,
+    AcrylicBrush, AnimatedVisualPlayer, AppNotification, AppWindow, BadgeNotificationManager,
+    CaptureElement, ClipboardControl, CollectionItem, ColorPicker, ConnectedAnimation,
+    ContentIsland, DropDownButton, FluentIcon, GridSelectionMode, GridView, ImagePlaceholder,
+    ImplicitTransition, ItemsRepeater, JumpList, LineElement, MapControl, MapStyle,
+    MediaPlayerElement, MenuItem, MultipleWindows, PageTransition, ParallaxView, PlaybackStatus,
+    PullToRefresh, RadialGradientBrush, RelativePanel, SemanticZoom, ShapeElement, ShapeKind,
+    SoundControl, StandardUICommand, StandardUICommandKind, StoragePickers, Stretch,
     StretchDirection, TabView, TabViewWidthMode, ThemeConfig, Viewbox, get_platform_clipboard,
-    set_platform_clipboard,
+    install, set_platform_clipboard,
 };
 
 fn test_context() -> egui::Context {
@@ -95,11 +95,13 @@ fn test_stub_07_to_10_media_sound_pickers_and_notifications() {
         assert!(!sound_resp.rect.is_negative());
 
         // STUB-09: StoragePickers
-        let pickers = StoragePickers::new()
-            .selected_path("C:/Users/Test/image.png");
+        let pickers = StoragePickers::new().selected_path("C:/Users/Test/image.png");
         let pickers_resp = pickers.show(ui);
         assert!(!pickers_resp.response.rect.is_negative());
-        assert_eq!(pickers_resp.selected_path, Some("C:/Users/Test/image.png".to_string()));
+        assert_eq!(
+            pickers_resp.selected_path,
+            Some("C:/Users/Test/image.png".to_string())
+        );
 
         // STUB-10: AppNotification, Badge, JumpList, AppWindow
         let notif = AppNotification::new("Download Complete", "file.zip finished downloading");
@@ -112,8 +114,7 @@ fn test_stub_07_to_10_media_sound_pickers_and_notifications() {
         assert!(!badge_resp.rect.is_negative());
 
         let items = vec!["Recent Project".to_string()];
-        let jumplist = JumpList::new(&items)
-            .with_item("Project 2");
+        let jumplist = JumpList::new(&items).with_item("Project 2");
         let jl_selected = jumplist.show(ui);
         assert!(jl_selected.is_none());
 
@@ -145,8 +146,8 @@ fn test_stub_11_to_12_clipboard_and_color_picker() {
         let cp_resp = ui.add(cp);
         assert!(!cp_resp.rect.is_negative());
 
-        let placeholder = ImagePlaceholder::new("Preview", vec2(100.0, 80.0))
-            .icon(FluentIcon::Camera);
+        let placeholder =
+            ImagePlaceholder::new("Preview", vec2(100.0, 80.0)).icon(FluentIcon::Camera);
         let pl_resp = ui.add(placeholder);
         assert!(!pl_resp.rect.is_negative());
 
@@ -174,7 +175,8 @@ fn test_stub_13_to_16_layout_panel_viewbox_ellipse_line() {
             let r4 = p_ui.align_right_with_panel(10.0, vec2(50.0, 25.0), egui::Label::new("Right"));
             assert!(!r4.rect.is_negative());
 
-            let r5 = p_ui.align_bottom_with_panel(10.0, vec2(50.0, 25.0), egui::Label::new("Bottom"));
+            let r5 =
+                p_ui.align_bottom_with_panel(10.0, vec2(50.0, 25.0), egui::Label::new("Bottom"));
             assert!(!r5.rect.is_negative());
 
             let r6 = p_ui.right_of(&r1, 8.0, vec2(40.0, 20.0), egui::Label::new("RightOf"));
@@ -210,11 +212,13 @@ fn test_stub_13_to_16_layout_panel_viewbox_ellipse_line() {
         let l1 = ui.add(line_diag);
         assert_eq!(l1.rect.size(), vec2(80.0, 40.0));
 
-        let line_h = LineElement::new(vec2(100.0, 1.0), Stroke::new(1.0, Color32::GREEN)).horizontal();
+        let line_h =
+            LineElement::new(vec2(100.0, 1.0), Stroke::new(1.0, Color32::GREEN)).horizontal();
         let l2 = ui.add(line_h);
         assert_eq!(l2.rect.size(), vec2(100.0, 1.0));
 
-        let line_v = LineElement::new(vec2(1.0, 80.0), Stroke::new(1.0, Color32::YELLOW)).vertical();
+        let line_v =
+            LineElement::new(vec2(1.0, 80.0), Stroke::new(1.0, Color32::YELLOW)).vertical();
         let l3 = ui.add(line_v);
         assert_eq!(l3.rect.size(), vec2(1.0, 80.0));
 
@@ -269,7 +273,9 @@ fn test_stub_18_to_19_connected_animation_and_motion() {
         assert!(!conn_resp.response.rect.is_negative());
 
         // STUB-19: PageTransition, ImplicitTransition, ParallaxView, AnimatedVisualPlayer
-        let page = PageTransition::new("page_motion", 2).distance(16.0).duration(0.25);
+        let page = PageTransition::new("page_motion", 2)
+            .distance(16.0)
+            .duration(0.25);
         let page_resp = page.show(ui, |ui| {
             ui.label("Page content");
         });
@@ -283,7 +289,9 @@ fn test_stub_18_to_19_connected_animation_and_motion() {
 
         let scroll_id = egui::Id::new("test_scroll_state");
         ParallaxView::record_scroll_offset(ui, scroll_id, 45.0);
-        let parallax = ParallaxView::from_scroll_state(ui, scroll_id).ratio(0.3).height(120.0);
+        let parallax = ParallaxView::from_scroll_state(ui, scroll_id)
+            .ratio(0.3)
+            .height(120.0);
         let para_resp = parallax.show(ui, |ui| {
             ui.label("Parallax layer");
         });
@@ -354,14 +362,17 @@ fn test_stub_23_to_24_commands_and_extended() {
     let _ = ctx.run_ui(Default::default(), |ui| {
         // STUB-23: StandardUICommand
         assert_eq!(StandardUICommandKind::Copy.keyboard_accelerator(), "Ctrl+C");
-        assert_eq!(StandardUICommandKind::Paste.keyboard_accelerator(), "Ctrl+V");
-        let cmd = StandardUICommand::new(StandardUICommandKind::Save)
-            .keyboard_accelerator("Ctrl+S");
+        assert_eq!(
+            StandardUICommandKind::Paste.keyboard_accelerator(),
+            "Ctrl+V"
+        );
+        let cmd =
+            StandardUICommand::new(StandardUICommandKind::Save).keyboard_accelerator("Ctrl+S");
         let executed = cmd.execute_with(ui, || 42);
         assert!(executed.is_none());
 
         // STUB-23: MenuItem radio_group
-        let menu_items = vec![
+        let menu_items = [
             MenuItem::new("Option A").radio_group("SortGroup"),
             MenuItem::new("Option B").radio_group("SortGroup"),
         ];
@@ -379,8 +390,7 @@ fn test_stub_23_to_24_commands_and_extended() {
         // STUB-24: TabView Compact mode clamping to 72px
         let tabs = vec!["Long Tab Title Alpha".to_string(), "Beta Tab".to_string()];
         let mut selected_tab = 0;
-        let tab_view = TabView::new(&mut selected_tab, &tabs)
-            .width_mode(TabViewWidthMode::Compact);
+        let tab_view = TabView::new(&mut selected_tab, &tabs).width_mode(TabViewWidthMode::Compact);
         let tv_resp = tab_view.show(ui);
         assert!(!tv_resp.response.rect.is_negative());
     });

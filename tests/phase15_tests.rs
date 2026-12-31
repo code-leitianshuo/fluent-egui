@@ -1,11 +1,10 @@
 use eframe::egui::{self, vec2};
 use fluent_egui::winui::{
-    install, AutoSuggestBox, BreadcrumbBar, CommandBarFlyout, DropDownButton, FluentButton,
-    FluentCheckBox, FluentIcon, FluentPopup, FluentProgressBar, FluentRadioButton, FluentSlider,
-    FluentTheme, HyperlinkButton, IconButton, InfoBadge, InfoBadgeKind, InfoBar, InfoBarKind,
-    NumberBox, NumberBoxSpinButtonPlacement, PipsPager, ProgressRing, RatingControl,
-    SegmentedControl, SplitButton, SplitView, SplitViewDisplayMode, TabView, ThemeConfig,
-    TitleBar, Toast,
+    AutoSuggestBox, BreadcrumbBar, CommandBarFlyout, DropDownButton, FluentButton, FluentCheckBox,
+    FluentIcon, FluentPopup, FluentProgressBar, FluentRadioButton, FluentSlider, FluentTheme,
+    HyperlinkButton, IconButton, InfoBadge, InfoBadgeKind, InfoBar, InfoBarKind, NumberBox,
+    NumberBoxSpinButtonPlacement, PipsPager, ProgressRing, RatingControl, SegmentedControl,
+    SplitButton, SplitView, SplitViewDisplayMode, TabView, ThemeConfig, TitleBar, Toast, install,
 };
 
 fn test_context() -> egui::Context {
@@ -45,7 +44,10 @@ fn test_ui_d02_dropdown_and_autosuggest_popups() {
 fn test_ui_d03_disabled_button_and_icon_button() {
     let ctx = test_context();
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let btn = ui.add_enabled(false, FluentButton::new("Disabled Button").icon(FluentIcon::Save));
+        let btn = ui.add_enabled(
+            false,
+            FluentButton::new("Disabled Button").icon(FluentIcon::Save),
+        );
         assert!(!btn.rect.is_negative());
 
         let icon_btn = ui.add_enabled(false, IconButton::new(FluentIcon::Copy));
@@ -136,13 +138,7 @@ fn test_ui_e01_progress_rounding_breadcrumbs_and_hyperlink() {
         assert!(!p_bar.rect.is_negative());
 
         // BreadcrumbBar with >4 items collapses overflow
-        let items = vec![
-            "Root",
-            "Folder 1",
-            "Folder 2",
-            "Folder 3",
-            "Current",
-        ];
+        let items = vec!["Root", "Folder 1", "Folder 2", "Folder 3", "Current"];
         let breadcrumb_resp = BreadcrumbBar::new(items).show(ui);
         assert_eq!(breadcrumb_resp, None);
 
@@ -168,21 +164,20 @@ fn test_ui_e02_flyout_splitview_and_popup_dismiss() {
         let split_resp = SplitView::new(true)
             .display_mode(SplitViewDisplayMode::Overlay)
             .pane_width(200.0)
-            .show(
-                ui,
-                |ui| ui.label("Pane"),
-                |ui| ui.label("Content"),
-            );
+            .show(ui, |ui| ui.label("Pane"), |ui| ui.label("Content"));
         assert!(split_resp.pane.is_some());
         assert!(!split_resp.response.rect.is_negative());
 
         // FluentPopup show_mut
         let mut open = true;
-        let popup_res = FluentPopup::new("test_popup", egui::pos2(100.0, 100.0))
-            .show_mut(ui.ctx(), &mut open, |ui| {
+        let popup_res = FluentPopup::new("test_popup", egui::pos2(100.0, 100.0)).show_mut(
+            ui.ctx(),
+            &mut open,
+            |ui| {
                 ui.label("Popup content");
                 99
-            });
+            },
+        );
         assert_eq!(popup_res, Some(99));
         assert!(open);
 
@@ -206,9 +201,10 @@ fn test_ui_e03_empty_state_and_theme_switch() {
 
         // Test search matching logic produces empty state when no query matches
         let query = "nonexistent_widget_xyz_99999";
-        let matches = vec!["Button", "Slider", "Progress"].into_iter().filter(|title| {
-            title.to_ascii_lowercase().contains(query)
-        }).count();
+        let matches = vec!["Button", "Slider", "Progress"]
+            .into_iter()
+            .filter(|title| title.to_ascii_lowercase().contains(query))
+            .count();
         assert_eq!(matches, 0);
         if matches == 0 {
             let label = ui.label("No matching controls");
@@ -257,4 +253,3 @@ fn test_ui_e04_touch_targets_keyboard_nav_and_contrast() {
         assert!(!tab_resp.response.rect.is_negative());
     });
 }
-

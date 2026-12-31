@@ -174,9 +174,11 @@ fn test_gallery_annotated_image_interface() {
         "Primary detection zone",
     )];
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let texture =
-            ui.ctx()
-                .load_texture("annotated_test", egui::ColorImage::example(), Default::default());
+        let texture = ui.ctx().load_texture(
+            "annotated_test",
+            egui::ColorImage::example(),
+            Default::default(),
+        );
         let res = GalleryAnnotatedImage::new(
             "test_image",
             &texture,

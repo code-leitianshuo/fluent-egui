@@ -838,7 +838,8 @@ fn show_menu_items(
             if response.clicked() {
                 if let Some(group) = &item.radio_group {
                     let group_id = ui.id().with("menu_radio_group").with(group);
-                    ui.ctx().data_mut(|d| d.insert_temp(group_id, item.text.clone()));
+                    ui.ctx()
+                        .data_mut(|d| d.insert_temp(group_id, item.text.clone()));
                 }
                 *selected = Some(path.clone());
                 ui.close();
@@ -1249,7 +1250,7 @@ impl CommandBarFlyout {
     /// # Examples
     ///
     /// ```
-    /// let flyout = fluent_egui::winui::CommandBarFlyout::new("cmd_flyout").position(egui::pos2(100.0, 50.0));
+    /// let flyout = fluent_egui::winui::CommandBarFlyout::new("cmd_flyout").position(eframe::egui::pos2(100.0, 50.0));
     /// ```
     pub const fn position(mut self, pos: Pos2) -> Self {
         self.pos = Some(pos);
@@ -1347,7 +1348,9 @@ impl Widget for AppBarButton {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(rect, 4, fill);
-        let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
+        let painter = ui
+            .painter()
+            .with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
         painter.text(
             pos2(rect.center().x, rect.top() + 18.0),
             Align2::CENTER_CENTER,
@@ -1416,7 +1419,9 @@ impl Widget for AppBarToggleButton<'_> {
             Color32::TRANSPARENT
         };
         ui.painter().rect_filled(rect, 4, fill);
-        let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
+        let painter = ui
+            .painter()
+            .with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
         painter.text(
             pos2(rect.left() + 18.0, rect.center().y),
             Align2::CENTER_CENTER,
@@ -1739,7 +1744,9 @@ impl SplitView {
             );
 
         if is_overlay_open {
-            let pane_height = self.height.unwrap_or_else(|| ui.available_height().max(48.0));
+            let pane_height = self
+                .height
+                .unwrap_or_else(|| ui.available_height().max(48.0));
             let inner_response = ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 if let Some(height) = self.height {
@@ -1779,7 +1786,8 @@ impl SplitView {
                 let shield_resp = ui.interact(shield_rect, shield_id, Sense::click());
                 let shield_alpha = (ui.ctx().animate_bool(shield_id, true) * 0.3).clamp(0.0, 0.4);
                 let shield_color = Color32::from_black_alpha((shield_alpha * 255.0) as u8);
-                ui.painter().rect_filled(shield_rect, egui::CornerRadius::ZERO, shield_color);
+                ui.painter()
+                    .rect_filled(shield_rect, egui::CornerRadius::ZERO, shield_color);
                 if shield_resp.clicked() {
                     response.mark_changed();
                 }
@@ -2146,14 +2154,16 @@ impl TitleBar {
                 ui.set_min_height(36.0);
                 ui.horizontal(|ui| {
                     if self.pane_toggle_button_visible {
-                        let btn = ui.add(IconButton::new(FluentIcon::List))
+                        let btn = ui
+                            .add(IconButton::new(FluentIcon::List))
                             .on_hover_text("Toggle pane");
                         if btn.clicked() {
                             pane_toggle_clicked = true;
                         }
                     }
                     if self.back_button_visible {
-                        let btn = ui.add(IconButton::new(FluentIcon::ChevronLeft).icon_size(12.0))
+                        let btn = ui
+                            .add(IconButton::new(FluentIcon::ChevronLeft).icon_size(12.0))
                             .on_hover_text("Back");
                         if btn.clicked() {
                             back_clicked = true;
@@ -2165,7 +2175,9 @@ impl TitleBar {
                     let text_max_w = (ui.available_width() - 8.0).max(0.0);
                     ui.vertical(|ui| {
                         ui.set_max_width(text_max_w);
-                        ui.add(egui::Label::new(egui::RichText::new(self.title).strong()).truncate());
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(self.title).strong()).truncate(),
+                        );
                         if let Some(subtitle) = self.subtitle {
                             ui.add(
                                 egui::Label::new(
@@ -2403,7 +2415,8 @@ mod tests {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let mut selected = None;
                 let items = vec!["Row 0".to_string(), "Row 1".to_string()];
-                let resp = CommandList::new(&items, &mut selected, StandardUICommandKind::Delete).show(ui);
+                let resp =
+                    CommandList::new(&items, &mut selected, StandardUICommandKind::Delete).show(ui);
                 assert!(!resp.selection_changed);
                 assert_eq!(selected, None);
             });
@@ -2417,8 +2430,7 @@ mod tests {
         let _ = ctx.run_ui(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let mut selected = false;
-                let resp = ToggleSplitButton::new(&mut selected, "Toggle")
-                    .show(ui, |_| {});
+                let resp = ToggleSplitButton::new(&mut selected, "Toggle").show(ui, |_| {});
                 assert!(!selected);
                 assert!(!resp.response.clicked());
             });
@@ -2477,8 +2489,8 @@ mod tests {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let mut selected = None;
                 let items = vec!["Item 1".to_string(), "Item 2".to_string()];
-                let resp = CommandList::new(&items, &mut selected, StandardUICommandKind::Cut)
-                    .show(ui);
+                let resp =
+                    CommandList::new(&items, &mut selected, StandardUICommandKind::Cut).show(ui);
                 assert!(!resp.response.changed());
             });
         });
@@ -2495,15 +2507,10 @@ mod tests {
                     .placement(SplitViewPanePlacement::Left)
                     .compact_pane_width(48.0)
                     .height(200.0)
-                    .show(
-                        ui,
-                        |ui| ui.label("Pane"),
-                        |ui| ui.label("Content"),
-                    );
+                    .show(ui, |ui| ui.label("Pane"), |ui| ui.label("Content"));
                 assert!(resp.response.rect.is_positive());
                 assert!(resp.response.rect.height() >= 48.0);
             });
         });
     }
 }
-
