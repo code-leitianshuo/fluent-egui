@@ -1476,8 +1476,15 @@ impl DemoApp {
     }
 
     fn apply_theme(&self, ctx: &egui::Context, frame: &eframe::Frame) {
-        let _ = winui::apply_runtime_theme(ctx, frame, self.theme_config());
-        self.sync_material(frame);
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))]
+        {
+            let _ = winui::apply_runtime_theme(ctx, frame, self.theme_config());
+        }
+        #[cfg(any(target_arch = "wasm32", target_os = "ios"))]
+        {
+            winui::apply_theme(ctx, self.theme_config());
+            self.sync_material(frame);
+        }
         ctx.request_repaint();
     }
 
