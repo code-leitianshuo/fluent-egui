@@ -106,7 +106,12 @@ impl<'a> AutoSuggestBox<'a> {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(self, ui: &mut Ui) -> AutoSuggestResponse {
-        let width = self.width.max(0.0);
+        let avail_w = ui.available_width();
+        let width = if avail_w.is_finite() && avail_w > 0.0 {
+            self.width.min(avail_w).max(0.0)
+        } else {
+            self.width.max(0.0)
+        };
         let response = ui.add_sized(
             [width, 32.0],
             fluent_text_edit(self.text).hint_text(self.hint_text),
@@ -356,8 +361,15 @@ impl Widget for RichEditBox<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let desired_rows = self.desired_rows.clamp(1, 512);
         let height = (desired_rows.max(2) as f32 * 22.0).min(16384.0);
+        let avail_w = ui.available_width();
+        let raw_w = self.width.clamp(0.0, 16384.0);
+        let width = if avail_w.is_finite() && avail_w > 0.0 {
+            raw_w.min(avail_w).max(0.0)
+        } else {
+            raw_w
+        };
         ui.add_sized(
-            [self.width.clamp(0.0, 16384.0), height],
+            [width, height],
             egui::TextEdit::multiline(self.text)
                 .desired_rows(desired_rows)
                 .margin(Margin::symmetric(10, 7)),
@@ -423,8 +435,15 @@ impl RichTextBlock {
 
 impl Widget for RichTextBlock {
     fn ui(self, ui: &mut Ui) -> Response {
+        let avail_w = ui.available_width();
+        let raw_w = self.width.max(0.0);
+        let width = if avail_w.is_finite() && avail_w > 0.0 {
+            raw_w.min(avail_w).max(0.0)
+        } else {
+            raw_w
+        };
         ui.allocate_ui_with_layout(
-            vec2(self.width.max(0.0), 0.0),
+            vec2(width, 0.0),
             Layout::left_to_right(Align::Min),
             |ui| ui.add(egui::Label::new(self.text).wrap()),
         )
@@ -441,7 +460,14 @@ impl Widget for RichTextBlock {
 /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
 /// ```
 pub fn text_box(ui: &mut Ui, text: &mut String, width: f32) -> Response {
-    ui.add_sized([width.max(0.0), 32.0], fluent_text_edit(text))
+    let avail_w = ui.available_width();
+    let raw_w = width.max(0.0);
+    let clamped = if avail_w.is_finite() && avail_w > 0.0 {
+        raw_w.min(avail_w).max(0.0)
+    } else {
+        raw_w
+    };
+    ui.add_sized([clamped, 32.0], fluent_text_edit(text))
 }
 
 #[cfg(test)]

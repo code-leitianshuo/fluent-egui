@@ -189,10 +189,16 @@ impl<'a> ValidatedPasswordBox<'a> {
         let min_len = self.min_length.max(1);
         let count = self.text.chars().count();
         let is_valid = count >= min_len && !self.text.is_empty();
+        let avail_w = ui.available_width();
+        let width = if avail_w.is_finite() && avail_w > 0.0 {
+            self.width.min(avail_w).max(0.0)
+        } else {
+            self.width.max(0.0)
+        };
         let response = ui
             .vertical(|ui| {
                 let response = ui.add_sized(
-                    [self.width, 32.0],
+                    [width, 32.0],
                     PasswordBox::new(self.text)
                         .hint_text(self.hint_text)
                         .reveal(self.reveal),
@@ -296,9 +302,15 @@ impl<'a> TemperatureConverterControl<'a> {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(self, ui: &mut Ui) -> TemperatureConverterResponse {
+        let avail_w = ui.available_width();
+        let width = if avail_w.is_finite() && avail_w > 0.0 {
+            self.width.min(avail_w).max(0.0)
+        } else {
+            self.width.max(0.0)
+        };
         ui.label("Enter Temperature in Celsius");
         let input_response = ui.add_sized(
-            [self.width, 32.0],
+            [width, 32.0],
             fluent_text_edit(self.input).hint_text("Celsius"),
         );
         let parsed = self
@@ -310,7 +322,7 @@ impl<'a> TemperatureConverterControl<'a> {
         let mut convert_response = ui
             .add_enabled_ui(parsed.is_some(), |ui| {
                 ui.add_sized(
-                    [self.width, 32.0],
+                    [width, 32.0],
                     FluentButton::new("Convert to Fahrenheit"),
                 )
             })

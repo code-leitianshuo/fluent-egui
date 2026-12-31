@@ -258,6 +258,9 @@ impl<'a> FluentIconCatalog<'a> {
             let scroll_avail_w = (ui.available_width() - 14.0).max(TILE_SIZE);
             let cols = (((scroll_avail_w + TILE_GAP) / (TILE_SIZE + TILE_GAP)).floor() as usize)
                 .clamp(1, 32);
+            let tile_w = ((scroll_avail_w - TILE_GAP * (cols.saturating_sub(1) as f32))
+                / cols as f32)
+                .max(TILE_SIZE);
             let row_count = filtered_indices.len().div_ceil(cols);
             egui::ScrollArea::vertical()
                 .id_salt("complete_icon_catalog")
@@ -265,6 +268,7 @@ impl<'a> FluentIconCatalog<'a> {
                 .auto_shrink([false, false])
                 .show_rows(ui, TILE_SIZE, row_count, |ui, row_range| {
                     ui.set_max_width(scroll_avail_w);
+                    ui.spacing_mut().item_spacing.y = TILE_GAP;
                     for row in row_range {
                         let start = row * cols;
                         let end = (start + cols).min(filtered_indices.len());
@@ -274,7 +278,7 @@ impl<'a> FluentIconCatalog<'a> {
                                 let icon = &catalog[index];
                                 let is_selected = *selected == index;
                                 let (rect, response) = ui.allocate_exact_size(
-                                    vec2(TILE_SIZE, TILE_SIZE),
+                                    vec2(tile_w, TILE_SIZE),
                                     egui::Sense::click(),
                                 );
                                 let (card_bg, stroke) = if is_selected {

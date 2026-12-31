@@ -99,7 +99,7 @@ fn code_sample(ui: &mut Ui, p: FluentPalette) {
 }
 
 fn selector(ui: &mut Ui, selected: &mut usize, p: FluentPalette) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         for (index, label) in SECTIONS.iter().enumerate() {
             let text_width = ui.fonts_mut(|fonts| {
@@ -187,13 +187,25 @@ fn brush_group(ui: &mut Ui, title: &str, subtitle: &str, tiles: &[BrushTile], p:
                         let pad_y = 12.0f32.min((rect.height() - 2.0).max(0.0) * 0.5);
                         let clip = rect.shrink2(vec2(pad_x, pad_y)).intersect(ui.clip_rect());
                         let painter = ui.painter().with_clip_rect(clip);
-                        painter.text(
-                            pos2(rect.left() + 12.0, rect.top() + 14.0),
-                            egui::Align2::LEFT_TOP,
-                            tile.name,
-                            egui::FontId::proportional(13.0),
-                            tile.foreground,
-                        );
+                        let copy_w = 34.0;
+                        let name_max_w = (clip.width() - copy_w).max(0.0);
+                        if name_max_w > 2.0 {
+                            let mut name_job = egui::text::LayoutJob::single_section(
+                                tile.name.to_owned(),
+                                egui::TextFormat::simple(
+                                    egui::FontId::proportional(13.0),
+                                    tile.foreground,
+                                ),
+                            );
+                            name_job.wrap =
+                                egui::text::TextWrapping::truncate_at_width(name_max_w);
+                            let name_g = ui.painter().layout_job(name_job);
+                            painter.galley(
+                                pos2(rect.left() + 12.0, rect.top() + 14.0),
+                                name_g,
+                                tile.foreground,
+                            );
+                        }
                         painter.text(
                             pos2(rect.left() + 12.0, rect.top() + 36.0),
                             egui::Align2::LEFT_TOP,

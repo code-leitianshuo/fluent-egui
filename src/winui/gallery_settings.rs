@@ -155,12 +155,10 @@ impl<'a> GallerySettings<'a> {
                 "Manage samples",
                 "Clear your recent or favorite samples",
                 |ui| {
-                    ui.horizontal(|ui| {
-                        response.clear_recents =
-                            ui.add(FluentButton::new("Clear recents")).clicked();
-                        response.remove_favorites =
-                            ui.add(FluentButton::new("Remove favorites")).clicked();
-                    });
+                    response.remove_favorites =
+                        ui.add(FluentButton::new("Remove favorites")).clicked();
+                    response.clear_recents =
+                        ui.add(FluentButton::new("Clear recents")).clicked();
                 },
             );
         });

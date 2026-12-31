@@ -958,7 +958,7 @@ impl<'a> MenuBar<'a> {
         let mut selected_path = None;
         ui.scope(|ui| {
             ui.visuals_mut().button_frame = false;
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 for (menu_index, menu) in self.menus.iter().enumerate() {
                     ui.menu_button(&menu.title, |ui| {
@@ -1156,7 +1156,7 @@ impl CommandBar {
             .corner_radius(4)
             .inner_margin(Margin::symmetric(6, 4))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     add_commands(ui)
                 })
@@ -1186,7 +1186,7 @@ impl CommandBar {
                 .corner_radius(4)
                 .inner_margin(Margin::symmetric(6, 4))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         let r1 = add_primary(ui);
                         let r2_result = if let Some(secondary) = add_secondary {
@@ -2020,7 +2020,13 @@ impl<'a> NavigationView<'a> {
         let mut changed = false;
         let response = ui
             .vertical(|ui| {
-                ui.set_width(self.width);
+                let avail_w = ui.available_width();
+                let width = if avail_w.is_finite() && avail_w > 0.0 {
+                    self.width.min(avail_w).max(0.0)
+                } else {
+                    self.width.max(0.0)
+                };
+                ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for (index, item) in self.items.iter().enumerate() {
                     if navigation_item(ui, item.icon, &item.label, *self.selected == index)
@@ -2156,8 +2162,10 @@ impl TitleBar {
                     if let Some(icon) = self.icon {
                         ui.add(IconButton::new(icon)).on_hover_text(icon.name());
                     }
+                    let text_max_w = (ui.available_width() - 8.0).max(0.0);
                     ui.vertical(|ui| {
-                        ui.add(egui::Label::new(egui::RichText::new(self.title).strong()).wrap());
+                        ui.set_max_width(text_max_w);
+                        ui.add(egui::Label::new(egui::RichText::new(self.title).strong()).truncate());
                         if let Some(subtitle) = self.subtitle {
                             ui.add(
                                 egui::Label::new(
@@ -2165,7 +2173,7 @@ impl TitleBar {
                                         .size(11.0)
                                         .color(p.text_secondary),
                                 )
-                                .wrap(),
+                                .truncate(),
                             );
                         }
                     });

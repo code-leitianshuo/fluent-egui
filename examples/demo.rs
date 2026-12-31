@@ -1454,9 +1454,9 @@ impl DemoApp {
                 .iter()
                 .position(|category| *category == CONTROL_CATALOG[index].category);
         }
-        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))]
         if theme.is_dark() {
             winui::apply_theme(&cc.egui_ctx, app.theme_config());
+            #[cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))]
             if let Some(window) = cc.winit_window() {
                 let _ = winui::sync_window_backdrop(window, theme, BackdropKind::Mica);
             }
@@ -1558,6 +1558,7 @@ impl DemoApp {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
+                ui.set_max_width((ui.available_width() - 10.0).max(0.0));
                 if navigation_item(ui, FluentIcon::Home, "Home", self.page == Page::Home).clicked()
                 {
                     self.set_page(Page::Home);
@@ -1855,19 +1856,34 @@ impl DemoApp {
             Page::About => "About",
             Page::Settings => "Settings",
         };
+        let is_narrow = ui.ctx().content_rect().width() < 720.0;
         ui.set_min_height(48.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(title).size(14.0).strong());
+            if is_narrow {
+                let drawer_id = egui::Id::new("demo_narrow_nav_open");
+                let open = ui.ctx().data(|d| d.get_temp::<bool>(drawer_id)).unwrap_or(false);
+                if ui
+                    .add(IconButton::new(FluentIcon::List).selected(open))
+                    .on_hover_text("Toggle navigation")
+                    .clicked()
+                {
+                    ui.ctx().data_mut(|d| d.insert_temp(drawer_id, !open));
+                }
+            }
+            ui.add(egui::Label::new(RichText::new(title).size(14.0).strong()).truncate());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add(IconButton::new(FluentIcon::More))
                     .on_hover_text("More options");
                 ui.add(IconButton::new(FluentIcon::Notification))
                     .on_hover_text("Notifications");
-                let search_w = (ui.available_width() - 80.0).clamp(100.0, 260.0);
-                ui.add_sized(
-                    [search_w, 32.0],
-                    fluent_text_edit(&mut self.search).hint_text("Search controls"),
-                );
+                let avail = ui.available_width();
+                if avail >= 90.0 {
+                    let search_w = (avail - 8.0).clamp(72.0, 260.0);
+                    ui.add_sized(
+                        [search_w, 32.0],
+                        fluent_text_edit(&mut self.search).hint_text("Search controls"),
+                    );
+                }
             });
         });
     }
@@ -1927,25 +1943,27 @@ impl DemoApp {
         ui.add(SegmentedControl::new(&mut self.home_section, ["Recent", "Favorites"]).width(220.0));
         if self.home_section == 0 {
             GalleryExample::new("Recently visited").show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (index, entry) in CONTROL_CATALOG.iter().take(8).enumerate() {
-                        let response = winui::FluentBorder::new().show(ui, |ui| {
-                            ui.set_min_size(vec2(180.0, 72.0));
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new(entry.title).strong());
-                                ui.label(
-                                    RichText::new(entry.category)
-                                        .color(ui.visuals().weak_text_color()),
-                                );
-                            });
-                        });
-                        if response.response.interact(egui::Sense::click()).clicked() {
-                            self.selected_control = index;
-                            self.show_all_controls = false;
-                            self.set_page(Page::Controls);
-                        }
-                    }
-                });
+                let items: Vec<winui::GalleryCatalogItem<'_>> = CONTROL_CATALOG
+                    .iter()
+                    .take(8)
+                    .map(|entry| {
+                        winui::GalleryCatalogItem::new(
+                            entry.title,
+                            entry.category,
+                            FluentIcon::Controls,
+                        )
+                    })
+                    .collect();
+                if let Some(index) =
+                    winui::GalleryCatalogGrid::new("home_recent_grid", &items)
+                        .min_card_width(180.0)
+                        .max_columns(4)
+                        .show(ui)
+                {
+                    self.selected_control = index;
+                    self.show_all_controls = false;
+                    self.set_page(Page::Controls);
+                }
             });
             GalleryExample::new("Recently added or updated").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -1961,27 +1979,34 @@ impl DemoApp {
             });
         } else {
             GalleryExample::new("Favorites").show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (index, entry) in CONTROL_CATALOG
-                        .iter()
-                        .enumerate()
-                        .filter(|(index, _)| index % 7 == 0)
-                        .take(6)
-                    {
-                        let response = winui::FluentBorder::new().show(ui, |ui| {
-                            ui.set_min_size(vec2(180.0, 72.0));
-                            ui.horizontal(|ui| {
-                                ui.add(IconButton::new(FluentIcon::Favorite));
-                                ui.label(entry.title);
-                            });
-                        });
-                        if response.response.interact(egui::Sense::click()).clicked() {
-                            self.selected_control = index;
-                            self.show_all_controls = false;
-                            self.set_page(Page::Controls);
-                        }
-                    }
-                });
+                let fav_indices: Vec<usize> = CONTROL_CATALOG
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| index % 7 == 0)
+                    .take(6)
+                    .map(|(index, _)| index)
+                    .collect();
+                let items: Vec<winui::GalleryCatalogItem<'_>> = fav_indices
+                    .iter()
+                    .map(|&index| {
+                        let entry = &CONTROL_CATALOG[index];
+                        winui::GalleryCatalogItem::new(
+                            entry.title,
+                            entry.category,
+                            FluentIcon::Favorite,
+                        )
+                    })
+                    .collect();
+                if let Some(pos) =
+                    winui::GalleryCatalogGrid::new("home_favorites_grid", &items)
+                        .min_card_width(180.0)
+                        .max_columns(4)
+                        .show(ui)
+                {
+                    self.selected_control = fav_indices[pos];
+                    self.show_all_controls = false;
+                    self.set_page(Page::Controls);
+                }
             });
         }
     }
@@ -13014,31 +13039,44 @@ impl eframe::App for DemoApp {
             ui.set_min_size(root_size);
             ui.spacing_mut().item_spacing.x = 0.0;
             let height = ui.available_height();
+            let is_narrow = root_size.x < 720.0;
+            let drawer_id = egui::Id::new("demo_narrow_nav_open");
+            let show_drawer = is_narrow
+                && ui
+                    .ctx()
+                    .data(|d| d.get_temp::<bool>(drawer_id))
+                    .unwrap_or(false);
             ui.horizontal_top(|ui| {
-                winui::surface_frame_with_config(self.theme_config())
-                    .inner_margin(Margin::symmetric(12, 16))
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing = fluent_spacing;
-                        ui.set_min_height(height - 32.0);
-                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                            self.show_nav(ui, frame);
+                if !is_narrow {
+                    winui::surface_frame_with_config(self.theme_config())
+                        .inner_margin(Margin::symmetric(12, 16))
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing = fluent_spacing;
+                            ui.set_min_height((height - 32.0).max(0.0));
+                            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                                self.show_nav(ui, frame);
+                            });
                         });
-                    });
+                }
 
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing = fluent_spacing;
                     ui.set_min_width(ui.available_width());
+                    let toolbar_pad_x = if is_narrow { 12 } else { 24 };
+                    let content_pad_x = if is_narrow { 14 } else { 28 };
                     egui::Frame::new()
-                        .inner_margin(Margin::symmetric(24, 6))
+                        .inner_margin(Margin::symmetric(toolbar_pad_x, 6))
                         .show(ui, |ui| self.show_toolbar(ui));
                     ui.separator();
                     egui::ScrollArea::vertical()
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             egui::Frame::new()
-                                .inner_margin(Margin::symmetric(28, 10))
+                                .inner_margin(Margin::symmetric(content_pad_x, 10))
                                 .show(ui, |ui| {
-                                    ui.set_min_width(ui.available_width());
+                                    let content_w = ui.available_width().max(0.0);
+                                    ui.set_min_width(content_w);
+                                    ui.set_max_width(content_w);
                                     animated_page(
                                         ui,
                                         "main_page_transition",
@@ -13064,6 +13102,35 @@ impl eframe::App for DemoApp {
                         });
                 });
             });
+            if show_drawer {
+                egui::Area::new(egui::Id::new("demo_narrow_nav_drawer"))
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(egui::pos2(0.0, 56.0))
+                    .show(ui.ctx(), |ui| {
+                        winui::surface_frame_with_config(self.theme_config())
+                            .inner_margin(Margin::symmetric(12, 12))
+                            .stroke(egui::Stroke::new(
+                                1.0,
+                                winui::palette(self.theme).card_border,
+                            ))
+                            .show(ui, |ui| {
+                                ui.spacing_mut().item_spacing = fluent_spacing;
+                                ui.set_min_height((height - 80.0).max(160.0));
+                                let prev_page = self.page;
+                                let prev_guide = self.guide_page;
+                                let prev_ctrl = self.selected_control;
+                                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                                    self.show_nav(ui, frame);
+                                });
+                                if self.page != prev_page
+                                    || self.guide_page != prev_guide
+                                    || self.selected_control != prev_ctrl
+                                {
+                                    ui.ctx().data_mut(|d| d.insert_temp(drawer_id, false));
+                                }
+                            });
+                    });
+            }
         });
 
         self.show_dialog(ui.ctx());

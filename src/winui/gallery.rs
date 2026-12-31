@@ -3,7 +3,7 @@ use eframe::egui::{
 };
 
 use super::{
-    DropDownButton, FluentBorder, FluentIcon, FluentTheme, IconButton, TeachingTip, combo_option,
+    DropDownButton, FluentIcon, FluentTheme, IconButton, TeachingTip, combo_option,
     icon_font_id, palette,
 };
 
@@ -58,14 +58,13 @@ impl GalleryPageHeader {
         ui.add_space(10.0);
 
         let mut response = GalleryPageHeaderResponse::default();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             #[cfg(test)]
             let forced_menu = std::env::var("WINUI_EGUI_HEADER_MENU").ok();
             #[cfg(not(test))]
             let forced_menu: Option<String> = None;
             let mut documentation = DropDownButton::new("Documentation")
-                .icon(FluentIcon::OpenFile)
-                .width(140.0);
+                .icon(FluentIcon::OpenFile);
             if forced_menu.as_deref() == Some("documentation") {
                 documentation = documentation.open(true);
             }
@@ -84,8 +83,7 @@ impl GalleryPageHeader {
                     }
                 });
             let mut source = DropDownButton::new("Source code")
-                .icon(FluentIcon::Globe)
-                .width(136.0);
+                .icon(FluentIcon::Globe);
             if forced_menu.as_deref() == Some("source") {
                 source = source.open(true);
             }
@@ -103,7 +101,7 @@ impl GalleryPageHeader {
                         ui.close();
                     }
                 });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let actions = |ui: &mut Ui, response: &mut GalleryPageHeaderResponse| {
                 response.favorite = Some(
                     ui.add(IconButton::new(FluentIcon::Favorite))
                         .on_hover_text("Favorite sample"),
@@ -124,7 +122,16 @@ impl GalleryPageHeader {
                     }))
                     .on_hover_text("Toggle theme"),
                 );
-            });
+            };
+            if ui.available_width() >= 160.0 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    actions(ui, &mut response);
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    actions(ui, &mut response);
+                });
+            }
         });
         ui.add_space(12.0);
         ui.add(
@@ -228,32 +235,72 @@ impl GalleryTopicCard {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(self, ui: &mut Ui) -> Response {
-        FluentBorder::new()
+        let p = current_palette(ui);
+        let id = ui.next_auto_id().with("gallery_topic_card");
+        let hovered = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+        let frame_res = egui::Frame::new()
+            .fill(if hovered { p.subtle_hover } else { p.card_bg })
+            .stroke(Stroke::new(1.0, p.card_border))
+            .corner_radius(4)
+            .inner_margin(Margin::symmetric(12, 10))
             .show(ui, |ui| {
-                let row_width = ui.available_width();
+                let row_width = ui.available_width().max(0.0);
                 ui.allocate_ui_with_layout(
-                    vec2(row_width, 64.0),
+                    vec2(row_width, 52.0),
                     Layout::left_to_right(Align::Center),
                     |ui| {
-                        ui.add(IconButton::new(self.icon));
+                        let (icon_rect, _) =
+                            ui.allocate_exact_size(vec2(32.0, 32.0), egui::Sense::hover());
+                        ui.painter().text(
+                            icon_rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            self.icon.glyph(),
+                            icon_font_id(18.0),
+                            p.text_primary,
+                        );
                         let text_width = (ui.available_width() - 28.0).max(0.0);
                         let (text_rect, _) =
                             ui.allocate_exact_size(vec2(text_width, 44.0), egui::Sense::hover());
-                        let text_painter = ui.painter().with_clip_rect(text_rect.intersect(ui.clip_rect()));
-                        text_painter.text(
-                            pos2(text_rect.left(), text_rect.center().y - 10.0),
-                            egui::Align2::LEFT_CENTER,
-                            self.title,
-                            egui::FontId::proportional(16.0),
-                            ui.visuals().text_color(),
-                        );
-                        text_painter.text(
-                            pos2(text_rect.left(), text_rect.center().y + 11.0),
-                            egui::Align2::LEFT_CENTER,
-                            self.subtitle,
-                            egui::FontId::proportional(14.0),
-                            ui.visuals().weak_text_color(),
-                        );
+                        let text_clip = text_rect.intersect(ui.clip_rect());
+                        if text_clip.width() > 2.0 {
+                            let text_painter = ui.painter().with_clip_rect(text_clip);
+                            let mut title_job = egui::text::LayoutJob::single_section(
+                                self.title.clone(),
+                                egui::TextFormat::simple(
+                                    egui::FontId::proportional(16.0),
+                                    p.text_primary,
+                                ),
+                            );
+                            title_job.wrap =
+                                egui::text::TextWrapping::truncate_at_width(text_clip.width());
+                            let title_g = ui.painter().layout_job(title_job);
+                            text_painter.galley(
+                                pos2(
+                                    text_rect.left(),
+                                    text_rect.center().y - 10.0 - title_g.size().y * 0.5,
+                                ),
+                                title_g,
+                                p.text_primary,
+                            );
+                            let mut sub_job = egui::text::LayoutJob::single_section(
+                                self.subtitle.clone(),
+                                egui::TextFormat::simple(
+                                    egui::FontId::proportional(13.0),
+                                    p.text_secondary,
+                                ),
+                            );
+                            sub_job.wrap =
+                                egui::text::TextWrapping::truncate_at_width(text_clip.width());
+                            let sub_g = ui.painter().layout_job(sub_job);
+                            text_painter.galley(
+                                pos2(
+                                    text_rect.left(),
+                                    text_rect.center().y + 11.0 - sub_g.size().y * 0.5,
+                                ),
+                                sub_g,
+                                p.text_secondary,
+                            );
+                        }
                         ui.add_sized(
                             [20.0, 32.0],
                             egui::Label::new(
@@ -263,9 +310,14 @@ impl GalleryTopicCard {
                         );
                     },
                 );
-            })
-            .response
-            .interact(egui::Sense::click())
+            });
+        let resp = frame_res.response.interact(egui::Sense::click());
+        let is_hovered = resp.hovered();
+        ui.data_mut(|d| d.insert_temp(id, is_hovered));
+        if is_hovered {
+            ui.ctx().request_repaint();
+        }
+        resp
     }
 }
 
@@ -400,41 +452,74 @@ impl<'a> GalleryCatalogGrid<'a> {
         if self.items.is_empty() {
             return None;
         }
+        let p = current_palette(ui);
         let gap = 8.0;
-        let column_count = (((ui.available_width() + gap) / (self.min_card_width + gap)).floor()
-            as usize)
+        let avail_w = ui.available_width().max(0.0);
+        let column_count = (((avail_w + gap) / (self.min_card_width + gap)).floor() as usize)
             .clamp(1, self.max_columns.max(1));
-        let card_width = (ui.available_width() - gap * (column_count.saturating_sub(1) as f32))
-            / column_count as f32;
+        let card_width =
+            ((avail_w - gap * (column_count.saturating_sub(1) as f32)) / column_count as f32)
+                .max(0.0);
         let mut clicked = None;
         egui::Grid::new(self.id)
             .num_columns(column_count)
             .spacing(vec2(gap, 8.0))
             .show(ui, |ui| {
                 for (index, item) in self.items.iter().enumerate() {
-                    let response = ui
-                        .allocate_ui(vec2(card_width, 82.0), |ui| {
-                            ui.set_width(card_width);
-                            FluentBorder::new()
-                                .show(ui, |ui| {
-                                    ui.set_min_width((card_width - 24.0).max(0.0));
-                                    ui.set_min_height(64.0);
-                                    ui.horizontal(|ui| {
-                                        ui.add(IconButton::new(item.icon));
-                                        ui.vertical(|ui| {
-                                            ui.label(egui::RichText::new(item.title).strong());
-                                            ui.label(
+                    let hover_id = self.id.with(("catalog_hover", index));
+                    let hovered = ui.data(|d| d.get_temp::<bool>(hover_id)).unwrap_or(false);
+                    let response = egui::Frame::new()
+                        .fill(if hovered { p.subtle_hover } else { p.card_bg })
+                        .stroke(Stroke::new(1.0, p.card_border))
+                        .corner_radius(4)
+                        .inner_margin(Margin::symmetric(12, 10))
+                        .show(ui, |ui| {
+                            let inner_w = (card_width - 26.0).max(0.0);
+                            ui.set_width(inner_w);
+                            ui.set_min_height(56.0);
+                            ui.allocate_ui_with_layout(
+                                vec2(inner_w, 56.0),
+                                Layout::left_to_right(Align::Center),
+                                |ui| {
+                                    let (icon_rect, _) = ui.allocate_exact_size(
+                                        vec2(30.0, 30.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    ui.painter().text(
+                                        icon_rect.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        item.icon.glyph(),
+                                        icon_font_id(18.0),
+                                        p.text_primary,
+                                    );
+                                    let text_w = (ui.available_width() - 4.0).max(0.0);
+                                    ui.vertical(|ui| {
+                                        ui.set_max_width(text_w);
+                                        ui.add(
+                                            egui::Label::new(
+                                                egui::RichText::new(item.title).strong(),
+                                            )
+                                            .truncate(),
+                                        );
+                                        ui.add(
+                                            egui::Label::new(
                                                 egui::RichText::new(item.subtitle)
                                                     .size(11.0)
-                                                    .color(ui.visuals().weak_text_color()),
-                                            );
-                                        });
+                                                    .color(p.text_secondary),
+                                            )
+                                            .truncate(),
+                                        );
                                     });
-                                })
-                                .response
-                                .interact(egui::Sense::click())
+                                },
+                            );
                         })
-                        .inner;
+                        .response
+                        .interact(egui::Sense::click());
+                    let is_hovered = response.hovered();
+                    ui.data_mut(|d| d.insert_temp(hover_id, is_hovered));
+                    if is_hovered {
+                        ui.ctx().request_repaint();
+                    }
                     if response.clicked() {
                         clicked = Some(index);
                     }
@@ -679,9 +764,10 @@ impl GalleryExample {
             .corner_radius(4)
             .inner_margin(Margin::symmetric(12, 10))
             .show(ui, |ui| {
-                let avail_w = ui.available_width();
-                if avail_w > 0.0 {
-                    ui.set_min_width(avail_w.min(240.0));
+                let avail_w = ui.available_width().max(0.0);
+                if avail_w > 0.0 && avail_w.is_finite() {
+                    ui.set_min_width(avail_w);
+                    ui.set_max_width(avail_w);
                 }
                 if let Some(description) = self.description {
                     ui.add(
@@ -724,9 +810,10 @@ impl GalleryExample {
             .corner_radius(4)
             .inner_margin(Margin::symmetric(12, 10))
             .show(ui, |ui| {
-                let avail_w = ui.available_width();
-                if avail_w > 0.0 {
-                    ui.set_min_width(avail_w.min(240.0));
+                let avail_w = ui.available_width().max(0.0);
+                if avail_w > 0.0 && avail_w.is_finite() {
+                    ui.set_min_width(avail_w);
+                    ui.set_max_width(avail_w);
                 }
                 if let Some(description) = self.description {
                     ui.add(
