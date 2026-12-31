@@ -649,7 +649,7 @@ impl FluentIcon {
                 Self::Settings => '\u{F6A9}',
                 Self::Search => '\u{F68F}',
                 Self::Add => '\u{F109}',
-                Self::ChevronLeft => '\u{F2AE}',
+                Self::ChevronLeft => '\u{F2AA}',
                 Self::ChevronRight => '\u{F2B0}',
                 Self::ChevronDown => '\u{F2A3}',
                 Self::ChevronUp => '\u{F2B6}',

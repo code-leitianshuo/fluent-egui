@@ -5,6 +5,10 @@ use serde::Deserialize;
 
 use super::{FluentBorder, FluentTheme, icon_font_id, palette};
 
+#[cfg(not(windows))]
+#[path = "icon_catalog_map.rs"]
+mod icon_catalog_map;
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct RawIconEntry {
@@ -115,6 +119,21 @@ impl FluentIconEntry {
     pub fn text_glyph(&self) -> String {
         format!("&#x{};", self.code)
     }
+
+    /// Returns the glyph suitable for rendering with the active icon font on this platform.
+    ///
+    /// On Windows this returns [`Self::glyph`] (Segoe Fluent/MDL2). On non-Windows platforms
+    /// it maps Segoe codepoints onto matching glyphs in the embedded cross-platform Fluent font.
+    pub fn display_glyph(&self) -> char {
+        #[cfg(windows)]
+        {
+            self.glyph
+        }
+        #[cfg(not(windows))]
+        {
+            icon_catalog_map::map_cross_platform_glyph(self.glyph)
+        }
+    }
 }
 
 /// Returns all 1,533 icon records used by WinUI Gallery 2.8.0.
@@ -224,28 +243,40 @@ impl<'a> FluentIconCatalog<'a> {
             *self.selected = first_match;
         }
 
-        ui.columns(2, |columns| {
-            columns[0].vertical(|ui| {
-                ui.label(RichText::new("Segoe Fluent icons").size(16.0).strong());
-                if filtered_indices.is_empty() {
-                    ui.add_space(16.0);
-                    ui.label(
-                        RichText::new(format!("No icons match \"{}\"", self.query))
-                            .color(p.text_secondary),
-                    );
-                    return;
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("complete_icon_catalog")
-                    .max_height(self.max_height)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            for &index in &filtered_indices {
+        let draw_grid = |ui: &mut Ui, selected: &mut usize| {
+            ui.label(RichText::new("Segoe Fluent icons").size(16.0).strong());
+            if filtered_indices.is_empty() {
+                ui.add_space(16.0);
+                ui.label(
+                    RichText::new(format!("No icons match \"{}\"", self.query))
+                        .color(p.text_secondary),
+                );
+                return;
+            }
+            const TILE_SIZE: f32 = 96.0;
+            const TILE_GAP: f32 = 8.0;
+            let scroll_avail_w = (ui.available_width() - 14.0).max(TILE_SIZE);
+            let cols = (((scroll_avail_w + TILE_GAP) / (TILE_SIZE + TILE_GAP)).floor() as usize)
+                .clamp(1, 32);
+            let row_count = filtered_indices.len().div_ceil(cols);
+            egui::ScrollArea::vertical()
+                .id_salt("complete_icon_catalog")
+                .max_height(self.max_height)
+                .auto_shrink([false, false])
+                .show_rows(ui, TILE_SIZE, row_count, |ui, row_range| {
+                    ui.set_max_width(scroll_avail_w);
+                    for row in row_range {
+                        let start = row * cols;
+                        let end = (start + cols).min(filtered_indices.len());
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = TILE_GAP;
+                            for &index in &filtered_indices[start..end] {
                                 let icon = &catalog[index];
-                                let is_selected = *self.selected == index;
-                                let (rect, response) =
-                                    ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::click());
+                                let is_selected = *selected == index;
+                                let (rect, response) = ui.allocate_exact_size(
+                                    vec2(TILE_SIZE, TILE_SIZE),
+                                    egui::Sense::click(),
+                                );
                                 let (card_bg, stroke) = if is_selected {
                                     (p.accent, egui::Stroke::new(2.0, p.accent))
                                 } else if response.hovered() {
@@ -273,7 +304,7 @@ impl<'a> FluentIconCatalog<'a> {
                                 ui.painter().text(
                                     pos2(rect.center().x, rect.top() + 34.0),
                                     egui::Align2::CENTER_CENTER,
-                                    icon.glyph,
+                                    icon.display_glyph(),
                                     icon_font_id(28.0),
                                     glyph_color,
                                 );
@@ -281,39 +312,55 @@ impl<'a> FluentIconCatalog<'a> {
                                     pos2(rect.left() + 6.0, rect.bottom() - 30.0),
                                     pos2(rect.right() - 6.0, rect.bottom() - 6.0),
                                 );
-                                ui.painter().with_clip_rect(label_clip).text(
-                                    label_clip.center(),
-                                    egui::Align2::CENTER_CENTER,
-                                    &icon.name,
+                                let mut job = egui::text::LayoutJob::simple_singleline(
+                                    icon.name.clone(),
                                     egui::FontId::proportional(11.0),
                                     text_color,
                                 );
+                                job.wrap = egui::text::TextWrapping::truncate_at_width(
+                                    label_clip.width().max(0.0),
+                                );
+                                let galley = ui.fonts_mut(|f| f.layout_job(job));
+                                let text_pos = pos2(
+                                    label_clip.center().x - galley.size().x * 0.5,
+                                    label_clip.center().y - galley.size().y * 0.5,
+                                );
+                                ui.painter()
+                                    .with_clip_rect(label_clip.intersect(ui.clip_rect()))
+                                    .galley(text_pos, galley, text_color);
                                 if response.clicked() {
-                                    *self.selected = index;
+                                    *selected = index;
                                 }
                             }
+                            ui.add_space(12.0);
                         });
-                    });
-            });
-            columns[1].vertical(|ui| {
-                let selected_opt = if filtered_indices.is_empty() {
-                    None
-                } else if filtered_indices.contains(self.selected) {
-                    catalog.get(*self.selected)
-                } else {
-                    filtered_indices.first().and_then(|&i| catalog.get(i))
-                };
-                let Some(selected) = selected_opt else {
-                    ui.label(RichText::new("No icon selected").size(16.0).strong());
-                    ui.label(RichText::new("No matching icons in catalog").color(p.text_secondary));
-                    return;
-                };
-                ui.label(RichText::new("Selected icon").size(16.0).strong());
-                FluentBorder::new().show(ui, |ui| {
+                    }
+                });
+        };
+
+        let draw_details = |ui: &mut Ui, selected_idx: usize| {
+            let selected_opt = if filtered_indices.is_empty() {
+                None
+            } else if filtered_indices.contains(&selected_idx) {
+                catalog.get(selected_idx)
+            } else {
+                filtered_indices.first().and_then(|&i| catalog.get(i))
+            };
+            let Some(selected) = selected_opt else {
+                ui.label(RichText::new("No icon selected").size(16.0).strong());
+                ui.label(RichText::new("No matching icons in catalog").color(p.text_secondary));
+                return;
+            };
+            ui.label(RichText::new("Selected icon").size(16.0).strong());
+            FluentBorder::new()
+                .margin(egui::Margin::same(16))
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width().max(0.0));
                     ui.vertical_centered(|ui| {
-                        ui.add_space(10.0);
+                        ui.add_space(8.0);
                         ui.label(
-                            RichText::new(selected.glyph.to_string()).font(icon_font_id(54.0)),
+                            RichText::new(selected.display_glyph().to_string())
+                                .font(icon_font_id(54.0)),
                         );
                         ui.label(RichText::new(&selected.name).size(18.0).strong());
                         if selected.is_segoe_fluent_only {
@@ -322,19 +369,40 @@ impl<'a> FluentIconCatalog<'a> {
                                     .color(palette(theme).warning),
                             );
                         }
+                        ui.add_space(4.0);
                     });
                     ui.separator();
-                    ui.label("Icon name");
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Icon name").size(12.0).color(p.text_secondary));
                     ui.label(RichText::new(&selected.name).monospace());
-                    ui.label("Text glyph");
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Text glyph").size(12.0).color(p.text_secondary));
                     ui.label(RichText::new(selected.text_glyph()).monospace());
-                    ui.label("Code glyph");
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Code glyph").size(12.0).color(p.text_secondary));
                     ui.label(RichText::new(selected.code_glyph()).monospace());
-                    ui.label("Tags");
-                    ui.label(selected.tags.join(", "));
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Tags").size(12.0).color(p.text_secondary));
+                    ui.add(egui::Label::new(selected.tags.join(", ")).wrap());
+                });
+        };
+
+        let avail_w = ui.available_width();
+        if avail_w >= 600.0 {
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.x = 20.0;
+                ui.columns(2, |columns| {
+                    columns[0].vertical(|ui| draw_grid(ui, self.selected));
+                    columns[1].vertical(|ui| draw_details(ui, *self.selected));
                 });
             });
-        });
+        } else {
+            ui.vertical(|ui| {
+                draw_details(ui, *self.selected);
+                ui.add_space(12.0);
+                draw_grid(ui, self.selected);
+            });
+        }
     }
 }
 

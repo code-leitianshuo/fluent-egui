@@ -11,14 +11,25 @@ mod browser {
     }
 
     impl eframe::App for WebApp {
-        fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-            ui.winui(|ui| {
-                ui.page_header("Fluent Web", "Glow / WebGL 2");
-                ui.card("Browser", "Chromium 80 and newer", |ui| {
-                    ui.toggle(&mut self.enabled, "Enable notifications");
-                });
+        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            let root_size = ui.available_size();
+            winui::content_frame_with_config(ThemeConfig::new(FluentTheme::Light)).show(ui, |ui| {
+                ui.set_min_size(root_size);
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(20))
+                            .show(ui, |ui| {
+                                ui.winui(|ui| {
+                                    ui.page_header("Fluent Web", "Glow / WebGL 2");
+                                    ui.card("Browser", "Chromium 80 and newer", |ui| {
+                                        ui.toggle(&mut self.enabled, "Enable notifications");
+                                    });
+                                });
+                            });
+                    });
             });
-            let _ = frame;
         }
     }
 

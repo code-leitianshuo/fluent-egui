@@ -119,6 +119,11 @@ pub fn sync_window_backdrop(
     theme: FluentTheme,
     kind: BackdropKind,
 ) -> BackdropStatus {
+    window.set_theme(Some(if theme.is_dark() {
+        winit::window::Theme::Dark
+    } else {
+        winit::window::Theme::Light
+    }));
     platform::sync_window_backdrop(window, theme, kind)
 }
 

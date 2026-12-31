@@ -83,8 +83,16 @@ fn test_calendar_view_shift_month_marks_changed_and_chevron_glyph() {
     });
 
     // Verify icons used
-    assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{E76B}');
-    assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{E76C}');
+    #[cfg(windows)]
+    {
+        assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{E76B}');
+        assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{E76C}');
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{F2AA}');
+        assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{F2B0}');
+    }
 }
 
 #[test]
@@ -104,8 +112,16 @@ fn test_date_picker_inter_month_immediate_clamping() {
 
 #[test]
 fn test_tab_view_move_glyph_is_chevron_left() {
-    assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{E76B}');
-    assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{E76C}');
+    #[cfg(windows)]
+    {
+        assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{E76B}');
+        assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{E76C}');
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{F2AA}');
+        assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{F2B0}');
+    }
 
     let ctx = test_context();
     let mut selected = 1;
