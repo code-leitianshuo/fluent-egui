@@ -366,7 +366,8 @@ fn capability_surface<R>(
                         .color(p.text_primary),
                 );
                 let text_w = (ui.available_width() - 100.0).max(40.0);
-                ui.allocate_ui_with_layout(vec2(text_w, 28.0), Layout::top_down(Align::Min), |ui| {
+                ui.allocate_ui_with_layout(vec2(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_max_width(text_w);
                     ui.add(egui::Label::new(egui::RichText::new(title).strong()).wrap());
                     if avail_w >= 220.0 {
                         ui.add(
@@ -1131,7 +1132,7 @@ impl<'a> MediaPlayerElement<'a> {
                 let avail_transport_w = ui.available_width();
                 let compact = avail_transport_w < 260.0;
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if !compact {
                         // Rewind 5%
                         if ui.add(IconButton::new(FluentIcon::ChevronLeft)).on_hover_text("Rewind 5%").clicked() {
@@ -1169,7 +1170,8 @@ impl<'a> MediaPlayerElement<'a> {
                         (avail_transport_w - 90.0).clamp(40.0, 150.0)
                     } else {
                         (avail_transport_w - 140.0).clamp(60.0, 220.0)
-                    };
+                    }
+                    .min(avail_transport_w.max(0.0));
                     if ui
                         .add(FluentSlider::new(position, 0.0..=1.0).width(slider_w))
                         .changed()
@@ -1187,7 +1189,7 @@ impl<'a> MediaPlayerElement<'a> {
                 });
 
                 if let Some(vol) = volume {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         let is_muted = muted.as_ref().is_some_and(|m| **m) || *vol <= 0.0;
                         let mut btn = IconButton::new(FluentIcon::Volume);
@@ -1199,7 +1201,8 @@ impl<'a> MediaPlayerElement<'a> {
                             *m = !*m;
                             changed = true;
                         }
-                        if ui.add(FluentSlider::new(vol, 0.0..=100.0).width(120.0)).changed() {
+                        let vol_w = 120.0f32.min((avail_transport_w - 84.0).max(40.0));
+                        if ui.add(FluentSlider::new(vol, 0.0..=100.0).width(vol_w)).changed() {
                             changed = true;
                         }
                         ui.label(RichText::new(format!("{:.0}%", *vol)).size(11.0));
@@ -2465,19 +2468,50 @@ impl Widget for ColorPicker<'_> {
         if self.show_hex {
             ui.horizontal(|ui| {
                 let mut resp = egui::color_picker::color_edit_button_srgba(ui, self.color, alpha);
-                let mut hex_str = format!("#{:02X}{:02X}{:02X}", self.color.r(), self.color.g(), self.color.b());
-                if ui.add_sized([80.0, 20.0], egui::TextEdit::singleline(&mut hex_str)).changed() {
+                let hex_id = resp.id.with("hex_edit");
+                let last_color_id = resp.id.with("hex_last_color");
+                let formatted = format!(
+                    "#{:02X}{:02X}{:02X}",
+                    self.color.r(),
+                    self.color.g(),
+                    self.color.b()
+                );
+                let last_color = ui.ctx().data(|d| d.get_temp::<Color32>(last_color_id));
+                let is_focused = ui.ctx().memory(|m| m.has_focus(hex_id));
+                let mut hex_str = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<String>(hex_id))
+                    .unwrap_or_else(|| formatted.clone());
+                if resp.changed() || (!is_focused && last_color != Some(*self.color)) {
+                    hex_str = formatted.clone();
+                }
+                let text_resp = ui.add_sized(
+                    [80.0, 20.0],
+                    egui::TextEdit::singleline(&mut hex_str).id(hex_id),
+                );
+                if text_resp.changed() {
                     let cleaned = hex_str.trim().trim_start_matches('#');
-                    if cleaned.len() == 6 {
+                    if cleaned.len() == 6 && cleaned.is_ascii() {
                         let r = u8::from_str_radix(&cleaned[0..2], 16);
                         let g = u8::from_str_radix(&cleaned[2..4], 16);
                         let b = u8::from_str_radix(&cleaned[4..6], 16);
                         if let (Ok(r), Ok(g), Ok(b)) = (r, g, b) {
-                            *self.color = Color32::from_rgba_premultiplied(r, g, b, self.color.a());
+                            *self.color = Color32::from_rgba_unmultiplied(r, g, b, self.color.a());
                             resp.mark_changed();
                         }
                     }
+                } else if text_resp.lost_focus() {
+                    hex_str = format!(
+                        "#{:02X}{:02X}{:02X}",
+                        self.color.r(),
+                        self.color.g(),
+                        self.color.b()
+                    );
                 }
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(hex_id, hex_str);
+                    d.insert_temp(last_color_id, *self.color);
+                });
                 resp
             })
             .inner

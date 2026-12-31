@@ -721,7 +721,7 @@ fn style(config: ThemeConfig) -> Style {
     style.spacing.button_padding = Vec2::new(12.0, 6.0);
     style.spacing.interact_size = Vec2::new(40.0, 32.0);
     style.spacing.icon_width = 18.0;
-    style.spacing.icon_width_inner = 11.0;
+    style.spacing.icon_width_inner = 9.0;
     style.spacing.icon_spacing = 8.0;
     style.spacing.slider_width = 180.0;
     style.spacing.slider_rail_height = 4.0;
@@ -957,7 +957,7 @@ fn read_first(paths: &[PathBuf]) -> Option<Vec<u8>> {
     })
 }
 
-fn contrast_foreground(background: Color32, fallback: Color32) -> Color32 {
+pub(crate) fn contrast_foreground(background: Color32, fallback: Color32) -> Color32 {
     let [r, g, b, _] = background.to_srgba_unmultiplied();
     let lum = |c: u8| {
         let s = f32::from(c) / 255.0;

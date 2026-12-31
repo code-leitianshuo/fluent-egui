@@ -187,7 +187,13 @@ impl<'a> ListBox<'a> {
             .corner_radius(4)
             .inner_margin(Margin::same(4))
             .show(ui, |ui| {
-                ui.set_width(self.width - 10.0);
+                let avail_w = ui.available_width();
+                let target_w = if avail_w.is_finite() && avail_w > 0.0 {
+                    (self.width - 10.0).min(avail_w).max(0.0)
+                } else {
+                    (self.width - 10.0).max(0.0)
+                };
+                ui.set_width(target_w);
                 ui.spacing_mut().item_spacing.y = 2.0;
                 for (index, item) in self.items.iter().enumerate() {
                     if collection_row(ui, item, *self.selected == index, 32.0).clicked() {
@@ -1884,7 +1890,8 @@ impl PullToRefresh {
                             );
                         } else if header_ui
                             .add(
-                                FluentButton::new(format!("{} Refresh", FluentIcon::Refresh.glyph()))
+                                FluentButton::new("Refresh")
+                                    .icon(FluentIcon::Refresh)
                                     .kind(ButtonKind::Subtle),
                             )
                             .clicked()
@@ -2261,7 +2268,7 @@ impl SwipeControl {
                                 Align2::CENTER_CENTER,
                                 self.action_text,
                                 FontId::proportional(13.0),
-                                egui::Color32::WHITE,
+                                super::theme::contrast_foreground(p.danger, egui::Color32::WHITE),
                             );
                     }
                     if btn_resp.clicked() {
@@ -2457,6 +2464,7 @@ mod tests {
     #[test]
     fn pull_to_refresh_and_semantic_zoom() {
         let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
         let _ = ctx.run_ui(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 let p2r = PullToRefresh::show_state(ui, false, |ui| {
