@@ -253,45 +253,24 @@ mod detect {
 
     use windows::{
         Foundation::Metadata::ApiInformation,
-        Win32::System::WinRT::{
-            RO_INIT_MULTITHREADED, RO_INIT_SINGLETHREADED, RoInitialize, RoUninitialize,
-        },
+        Win32::System::Com::CoIncrementMTAUsage,
         core::{HRESULT, HSTRING},
     };
 
     use super::{PlatformCapability, PlatformStatus};
 
-    struct WinRtApartment {
-        initialized: bool,
-    }
-
-    impl WinRtApartment {
-        fn enter() -> Result<Self, String> {
-            // A pre-existing STA is also valid for ApiInformation calls.
-            match unsafe { RoInitialize(RO_INIT_MULTITHREADED) } {
-                Ok(()) => Ok(Self { initialized: true }),
-                Err(error) if error.code() == HRESULT(0x80010106_u32 as i32) => {
-                    match unsafe { RoInitialize(RO_INIT_SINGLETHREADED) } {
-                        Ok(()) => Ok(Self { initialized: true }),
-                        Err(fallback_err)
-                            if fallback_err.code() == HRESULT(0x80010106_u32 as i32) =>
-                        {
-                            Ok(Self { initialized: false })
-                        }
-                        Err(err) => Err(err.to_string()),
-                    }
-                }
-                Err(error) => Err(error.to_string()),
-            }
-        }
-    }
-
-    impl Drop for WinRtApartment {
-        fn drop(&mut self) {
-            if self.initialized {
-                unsafe { RoUninitialize() };
-            }
-        }
+    fn ensure_mta() -> Result<(), String> {
+        static MTA: OnceLock<Result<(), String>> = OnceLock::new();
+        MTA.get_or_init(|| {
+            // Pin the process-wide MTA for the lifetime of the process without calling
+            // RoUninitialize() or CoDecrementMTAUsage(). Tearing down the MTA turns
+            // windows-core's cached WinRT activation factories into dangling pointers
+            // (0xc0000005 STATUS_ACCESS_VIOLATION).
+            unsafe { CoIncrementMTAUsage() }
+                .map(|_cookie| ())
+                .map_err(|error| error.to_string())
+        })
+        .clone()
     }
 
     pub(super) fn capability(capability: PlatformCapability) -> PlatformStatus {
@@ -303,10 +282,8 @@ mod detect {
         if let Some((_, status)) = entries.iter().find(|(cap, _)| *cap == capability) {
             return status.clone();
         }
-        // Probe in normal function scope under a mutex rather than calling RoUninitialize()
-        // inside a thread_local! Drop during TLS teardown, which races under parallel test threads.
-        let status = match WinRtApartment::enter() {
-            Ok(_apartment) => {
+        let status = match ensure_mta() {
+            Ok(()) => {
                 match ApiInformation::IsTypePresent(&HSTRING::from(capability.winrt_type())) {
                     Ok(true) => PlatformStatus::Available,
                     Ok(false) => PlatformStatus::Unsupported,
