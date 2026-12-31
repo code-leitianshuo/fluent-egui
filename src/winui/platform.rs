@@ -249,6 +249,8 @@ pub fn detect_platform_capability(capability: PlatformCapability) -> PlatformSta
 
 #[cfg(all(windows, feature = "windows-platform"))]
 mod detect {
+    use std::sync::{Mutex, OnceLock};
+
     use windows::{
         Foundation::Metadata::ApiInformation,
         Win32::System::WinRT::{
@@ -261,7 +263,27 @@ mod detect {
 
     struct WinRtApartment {
         initialized: bool,
-        error: Option<String>,
+    }
+
+    impl WinRtApartment {
+        fn enter() -> Result<Self, String> {
+            // A pre-existing STA is also valid for ApiInformation calls.
+            match unsafe { RoInitialize(RO_INIT_MULTITHREADED) } {
+                Ok(()) => Ok(Self { initialized: true }),
+                Err(error) if error.code() == HRESULT(0x80010106_u32 as i32) => {
+                    match unsafe { RoInitialize(RO_INIT_SINGLETHREADED) } {
+                        Ok(()) => Ok(Self { initialized: true }),
+                        Err(fallback_err)
+                            if fallback_err.code() == HRESULT(0x80010106_u32 as i32) =>
+                        {
+                            Ok(Self { initialized: false })
+                        }
+                        Err(err) => Err(err.to_string()),
+                    }
+                }
+                Err(error) => Err(error.to_string()),
+            }
+        }
     }
 
     impl Drop for WinRtApartment {
@@ -272,53 +294,32 @@ mod detect {
         }
     }
 
-    thread_local! {
-        static WINRT_APARTMENT: WinRtApartment = {
-            // A pre-existing STA is also valid for ApiInformation calls.
-            match unsafe { RoInitialize(RO_INIT_MULTITHREADED) } {
-                Ok(()) => WinRtApartment {
-                    initialized: true,
-                    error: None,
-                },
-                Err(error) if error.code() == HRESULT(0x80010106_u32 as i32) => {
-                    match unsafe { RoInitialize(RO_INIT_SINGLETHREADED) } {
-                        Ok(()) => WinRtApartment {
-                            initialized: true,
-                            error: None,
-                        },
-                        Err(fallback_err) if fallback_err.code() == HRESULT(0x80010106_u32 as i32) => {
-                            WinRtApartment {
-                                initialized: false,
-                                error: None,
-                            }
-                        }
-                        Err(err) => WinRtApartment {
-                            initialized: false,
-                            error: Some(err.to_string()),
-                        },
-                    }
-                }
-                Err(error) => WinRtApartment {
-                    initialized: false,
-                    error: Some(error.to_string()),
-                },
-            }
-        };
-    }
-
     pub(super) fn capability(capability: PlatformCapability) -> PlatformStatus {
-        let err = WINRT_APARTMENT.with(|apt| apt.error.clone());
-        if let Some(error) = err {
-            return PlatformStatus::Failed(error);
+        static CACHE: OnceLock<Mutex<Vec<(PlatformCapability, PlatformStatus)>>> = OnceLock::new();
+        let cache = CACHE.get_or_init(|| Mutex::new(Vec::new()));
+        let mut entries = cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, status)) = entries.iter().find(|(cap, _)| *cap == capability) {
+            return status.clone();
         }
-        match ApiInformation::IsTypePresent(&HSTRING::from(capability.winrt_type())) {
-            Ok(true) => PlatformStatus::Available,
-            Ok(false) => PlatformStatus::Unsupported,
-            Err(error) if error.code() == HRESULT(0x80073D54_u32 as i32) => {
-                PlatformStatus::Unsupported
+        // Probe in normal function scope under a mutex rather than calling RoUninitialize()
+        // inside a thread_local! Drop during TLS teardown, which races under parallel test threads.
+        let status = match WinRtApartment::enter() {
+            Ok(_apartment) => {
+                match ApiInformation::IsTypePresent(&HSTRING::from(capability.winrt_type())) {
+                    Ok(true) => PlatformStatus::Available,
+                    Ok(false) => PlatformStatus::Unsupported,
+                    Err(error) if error.code() == HRESULT(0x80073D54_u32 as i32) => {
+                        PlatformStatus::Unsupported
+                    }
+                    Err(error) => PlatformStatus::Failed(error.to_string()),
+                }
             }
-            Err(error) => PlatformStatus::Failed(error.to_string()),
-        }
+            Err(error) => PlatformStatus::Failed(error),
+        };
+        entries.push((capability, status.clone()));
+        status
     }
 }
 
