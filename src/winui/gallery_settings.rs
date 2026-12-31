@@ -118,7 +118,10 @@ impl<'a> GallerySettings<'a> {
                     let labels = ["Left", "Top"];
                     fluent_combo_box(
                         "gallery_settings_navigation",
-                        labels.get((*self.navigation_style).min(1)).copied().unwrap_or("Left"),
+                        labels
+                            .get((*self.navigation_style).min(1))
+                            .copied()
+                            .unwrap_or("Left"),
                     )
                     .width(120.0)
                     .show_ui(ui, |ui| {
@@ -155,12 +158,9 @@ impl<'a> GallerySettings<'a> {
                 "Manage samples",
                 "Clear your recent or favorite samples",
                 |ui| {
-                    ui.horizontal(|ui| {
-                        response.clear_recents =
-                            ui.add(FluentButton::new("Clear recents")).clicked();
-                        response.remove_favorites =
-                            ui.add(FluentButton::new("Remove favorites")).clicked();
-                    });
+                    response.remove_favorites =
+                        ui.add(FluentButton::new("Remove favorites")).clicked();
+                    response.clear_recents = ui.add(FluentButton::new("Clear recents")).clicked();
                 },
             );
         });
@@ -292,4 +292,3 @@ mod tests {
         assert!(resp_fav.changed());
     }
 }
-

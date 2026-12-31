@@ -55,9 +55,7 @@ fn test_annotated_scroll_bar_small_height_track_safety() {
     let mut value = 0.5;
     let markers = [0.2, 0.8];
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let resp = ui.add(
-            AnnotatedScrollBar::new(&mut value, &markers).height(10.0),
-        );
+        let resp = ui.add(AnnotatedScrollBar::new(&mut value, &markers).height(10.0));
         assert!(resp.rect.height() >= 10.0);
     });
 }
@@ -83,8 +81,16 @@ fn test_calendar_view_shift_month_marks_changed_and_chevron_glyph() {
     });
 
     // Verify icons used
-    assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{E76B}');
-    assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{E76C}');
+    #[cfg(windows)]
+    {
+        assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{E76B}');
+        assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{E76C}');
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{F2AA}');
+        assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{F2B0}');
+    }
 }
 
 #[test]
@@ -104,12 +110,24 @@ fn test_date_picker_inter_month_immediate_clamping() {
 
 #[test]
 fn test_tab_view_move_glyph_is_chevron_left() {
-    assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{E76B}');
-    assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{E76C}');
+    #[cfg(windows)]
+    {
+        assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{E76B}');
+        assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{E76C}');
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(FluentIcon::ChevronLeft.glyph(), '\u{F2AA}');
+        assert_eq!(FluentIcon::ChevronRight.glyph(), '\u{F2B0}');
+    }
 
     let ctx = test_context();
     let mut selected = 1;
-    let tabs = vec!["Tab 1".to_string(), "Tab 2".to_string(), "Tab 3".to_string()];
+    let tabs = vec![
+        "Tab 1".to_string(),
+        "Tab 2".to_string(),
+        "Tab 3".to_string(),
+    ];
     let _ = ctx.run_ui(Default::default(), |ui| {
         let _resp = TabView::new(&mut selected, &tabs)
             .reorderable(true)
@@ -124,13 +142,11 @@ fn test_parallax_view_clip_rect_intersection() {
     let _ = ctx.run_ui(Default::default(), |ui| {
         let outer_clip = Rect::from_min_size(pos2(10.0, 10.0), vec2(100.0, 100.0));
         ui.set_clip_rect(outer_clip);
-        ParallaxView::new(10.0)
-            .height(200.0)
-            .show(ui, |ui| {
-                // The inner clip rect must be contained within outer_clip
-                assert!(ui.clip_rect().top() >= outer_clip.top());
-                assert!(ui.clip_rect().bottom() <= 210.0);
-            });
+        ParallaxView::new(10.0).height(200.0).show(ui, |ui| {
+            // The inner clip rect must be contained within outer_clip
+            assert!(ui.clip_rect().top() >= outer_clip.top());
+            assert!(ui.clip_rect().bottom() <= 210.0);
+        });
     });
 }
 
@@ -138,9 +154,10 @@ fn test_parallax_view_clip_rect_intersection() {
 fn test_split_button_and_dropdown_button_clipping_and_min_width() {
     let ctx = test_context();
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let split_resp = SplitButton::new("A very long action button title that exceeds standard width")
-            .width(60.0)
-            .show(ui, |_ui| {});
+        let split_resp =
+            SplitButton::new("A very long action button title that exceeds standard width")
+                .width(60.0)
+                .show(ui, |_ui| {});
         assert!(split_resp.response.rect.width() + split_resp.menu_response.rect.width() >= 72.0);
 
         let dropdown_resp = DropDownButton::new("Narrow DropDown")

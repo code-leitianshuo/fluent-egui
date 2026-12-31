@@ -551,7 +551,14 @@ mod tests {
         let _ = ctx.run_ui(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.winui(|ui| {
-                    assert_eq!(ui.theme(), if ui.visuals().dark_mode { FluentTheme::Dark } else { FluentTheme::Light });
+                    assert_eq!(
+                        ui.theme(),
+                        if ui.visuals().dark_mode {
+                            FluentTheme::Dark
+                        } else {
+                            FluentTheme::Light
+                        }
+                    );
                     let _ = ui.button("Button");
                     let _ = ui.accent_button("Accent");
                     let _ = ui.subtle_button("Subtle");
@@ -607,4 +614,3 @@ mod tests {
         });
     }
 }
-

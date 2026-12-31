@@ -91,11 +91,19 @@ impl CornerRadiusTable {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.add_sized([148.0, 20.0], egui::Label::new("Corner radius"));
-            ui.add_sized([400.0, 20.0], egui::Label::new("Usage"));
-            ui.label("Style");
-        });
+        let avail_w = ui.available_width();
+        let compact = avail_w < 540.0;
+        let label_w = 118.0;
+        let style_w = 180.0;
+        let usage_w = (avail_w - label_w - style_w - 40.0).max(100.0);
+        if !compact {
+            ui.horizontal(|ui| {
+                ui.add_sized([label_w, 20.0], egui::Label::new("Corner radius"));
+                ui.add_sized([usage_w, 20.0], egui::Label::new("Usage"));
+                ui.label("Style");
+            });
+            ui.separator();
+        }
         for (radius, label, usage, resource) in [
             (
                 8,
@@ -116,22 +124,39 @@ impl CornerRadiusTable {
                 "N/a",
             ),
         ] {
-            ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, radius, palette(self.theme).accent);
-                ui.add_sized(
-                    [90.0, 24.0],
-                    egui::Label::new(RichText::new(label).strong()),
-                );
-                let avail_w = ui.available_width();
-                let usage_w = (avail_w - 180.0).clamp(100.0, 420.0);
-                ui.add_sized([usage_w, 24.0], egui::Label::new(usage).truncate());
-                ui.label(RichText::new(resource).monospace());
-                if ui.add(IconButton::new(FluentIcon::Copy)).clicked() {
-                    ui.ctx().copy_text(resource.to_owned());
-                }
-            });
+            if compact {
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+                        ui.painter()
+                            .rect_filled(rect, radius, palette(self.theme).accent);
+                        ui.label(RichText::new(label).strong());
+                        ui.label(RichText::new(resource).monospace());
+                        if ui.add(IconButton::new(FluentIcon::Copy)).clicked() {
+                            ui.ctx().copy_text(resource.to_owned());
+                        }
+                    });
+                    ui.add(egui::Label::new(usage).wrap());
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+                    ui.painter()
+                        .rect_filled(rect, radius, palette(self.theme).accent);
+                    ui.add_sized(
+                        [label_w - 28.0, 24.0],
+                        egui::Label::new(RichText::new(label).strong()),
+                    );
+                    ui.add_sized([usage_w, 24.0], egui::Label::new(usage).wrap());
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(resource).monospace());
+                        if ui.add(IconButton::new(FluentIcon::Copy)).clicked() {
+                            ui.ctx().copy_text(resource.to_owned());
+                        }
+                    });
+                });
+            }
             ui.separator();
         }
     }
@@ -166,7 +191,7 @@ impl SpacingRamp {
             (36.0, "Page padding"),
             (48.0, "Between titled page sections"),
         ] {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add_sized([64.0, 20.0], egui::Label::new(format!("{value:.0} epx")));
                 let (rect, _) =
                     ui.allocate_exact_size(vec2(value * 4.0, 12.0), egui::Sense::hover());
@@ -199,12 +224,15 @@ impl TypographyRamp {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub fn show(ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.add_sized([260.0, 20.0], egui::Label::new("Example"));
-            ui.add_sized([150.0, 20.0], egui::Label::new("Variable Font"));
-            ui.add_sized([125.0, 20.0], egui::Label::new("Size/Line height"));
-            ui.label("Style");
-        });
+        let compact = ui.available_width() < 680.0;
+        if !compact {
+            ui.horizontal(|ui| {
+                ui.add_sized([260.0, 20.0], egui::Label::new("Example"));
+                ui.add_sized([150.0, 20.0], egui::Label::new("Variable Font"));
+                ui.add_sized([125.0, 20.0], egui::Label::new("Size/Line height"));
+                ui.label("Style");
+            });
+        }
         for (label, size, line_height, weight, resource) in [
             (
                 "Caption",
@@ -271,24 +299,36 @@ impl TypographyRamp {
                 _ => "Display, SemiBold",
             };
             FluentBorder::new().show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let text = RichText::new(label).size(size);
-                    let text = if weight.contains("600") {
-                        text.strong()
-                    } else {
-                        text
-                    };
-                    ui.add_sized([260.0, size.max(40.0) + 12.0], egui::Label::new(text));
-                    ui.add_sized([150.0, 32.0], egui::Label::new(variable_font));
-                    ui.add_sized(
-                        [125.0, 32.0],
-                        egui::Label::new(format!("{line_height} epx")),
-                    );
+                let text = RichText::new(label).size(size);
+                let text = if weight.contains("600") {
+                    text.strong()
+                } else {
+                    text
+                };
+                if compact {
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(resource).monospace());
-                        ui.label(format!("Weight {weight}"));
+                        ui.add(egui::Label::new(text).wrap());
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(variable_font);
+                            ui.label(format!("{line_height} epx"));
+                            ui.label(RichText::new(resource).monospace());
+                            ui.label(format!("Weight {weight}"));
+                        });
                     });
-                });
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.add_sized([260.0, size.max(40.0) + 12.0], egui::Label::new(text));
+                        ui.add_sized([150.0, 32.0], egui::Label::new(variable_font));
+                        ui.add_sized(
+                            [125.0, 32.0],
+                            egui::Label::new(format!("{line_height} epx")),
+                        );
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(resource).monospace());
+                            ui.label(format!("Weight {weight}"));
+                        });
+                    });
+                }
             });
         }
     }

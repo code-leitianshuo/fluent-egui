@@ -290,7 +290,11 @@ impl<'a> AnimatedVisualPlayer<'a> {
             let p1 = center + vec2(angle.cos(), angle.sin()) * (radius * 0.6);
             let p2 = center - vec2(angle.cos(), angle.sin()) * (radius * 0.6);
             painter.line_segment([p1, p2], Stroke::new(2.5, link_color));
-            painter.circle_stroke(center, radius, Stroke::new(1.0, Color32::from_white_alpha(32)));
+            painter.circle_stroke(
+                center,
+                radius,
+                Stroke::new(1.0, Color32::from_white_alpha(32)),
+            );
         })
         .response
     }
@@ -377,7 +381,11 @@ impl PageTransition {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<R> {
         let state_id = self.id.with("revision");
         let changed = ui.ctx().data_mut(|data| {
             let old = data.get_temp::<u64>(state_id);
@@ -565,7 +573,7 @@ impl ConnectedAnimation {
     ///
     /// ```
     /// let anim = fluent_egui::winui::ConnectedAnimation::new("anim", 1)
-    ///     .source_rect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(50.0, 50.0)));
+    ///     .source_rect(eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, eframe::egui::vec2(50.0, 50.0)));
     /// ```
     pub const fn source_rect(mut self, rect: Rect) -> Self {
         self.source_rect = Some(rect);
@@ -578,7 +586,7 @@ impl ConnectedAnimation {
     ///
     /// ```
     /// let anim = fluent_egui::winui::ConnectedAnimation::new("anim", 1)
-    ///     .target_rect(egui::Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(200.0, 200.0)));
+    ///     .target_rect(eframe::egui::Rect::from_min_size(eframe::egui::pos2(100.0, 100.0), eframe::egui::vec2(200.0, 200.0)));
     /// ```
     pub const fn target_rect(mut self, rect: Rect) -> Self {
         self.target_rect = Some(rect);
@@ -593,7 +601,11 @@ impl ConnectedAnimation {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<R> {
         self.transition.show(ui, add_contents)
     }
 
@@ -660,7 +672,9 @@ impl ConnectedAnimation {
         ui: &mut Ui,
         add_contents: impl FnOnce(&mut Ui, Rect, f32) -> R,
     ) -> InnerResponse<R> {
-        let source = self.source_rect.unwrap_or_else(|| ui.available_rect_before_wrap());
+        let source = self
+            .source_rect
+            .unwrap_or_else(|| ui.available_rect_before_wrap());
         let target = self.target_rect.unwrap_or(source);
         self.show_between(ui, source, target, add_contents)
     }
@@ -758,20 +772,23 @@ impl ParallaxView {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<R> {
         let (rect, mut response) =
             ui.allocate_exact_size(vec2(ui.available_width(), self.height), Sense::hover());
         let shifted = rect.translate(vec2(0.0, -self.offset * self.ratio));
-        let inner_res = ui
-            .scope_builder(
-                UiBuilder::new()
-                    .max_rect(shifted)
-                    .layout(Layout::top_down(Align::Center)),
-                |ui| {
-                    ui.set_clip_rect(rect.intersect(ui.clip_rect()));
-                    add_contents(ui)
-                },
-            );
+        let inner_res = ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(shifted)
+                .layout(Layout::top_down(Align::Center)),
+            |ui| {
+                ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+                add_contents(ui)
+            },
+        );
         crate::winui::bubble_changed_if_any(&mut response, &inner_res.inner);
         InnerResponse {
             inner: inner_res.inner,
@@ -974,7 +991,9 @@ impl Widget for XamlCompInterop {
             Stroke::new(1.0, p.control_border),
             egui::StrokeKind::Inside,
         );
-        let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
+        let painter = ui
+            .painter()
+            .with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
         painter.text(
             rect.center() - vec2(0.0, 12.0),
             Align2::CENTER_CENTER,
@@ -1056,7 +1075,10 @@ mod tests {
             .distance(30.0)
             .duration(0.4)
             .source_rect(Rect::from_min_size(egui::Pos2::ZERO, vec2(10.0, 10.0)))
-            .target_rect(Rect::from_min_size(egui::pos2(50.0, 50.0), vec2(20.0, 20.0)));
+            .target_rect(Rect::from_min_size(
+                egui::pos2(50.0, 50.0),
+                vec2(20.0, 20.0),
+            ));
         assert_eq!(anim.transition.distance, 30.0);
         assert_eq!(anim.transition.duration, 0.4);
         assert!(anim.source_rect.is_some());

@@ -6,12 +6,10 @@ use std::{
 #[cfg(windows)]
 use std::{fs, path::PathBuf};
 
-#[cfg(windows)]
-use eframe::egui::FontTweak;
 use eframe::egui::style::WidgetVisuals;
 use eframe::egui::{
-    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin,
-    Shadow, Stroke, Style, TextStyle, Vec2, Visuals,
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Frame,
+    Margin, Shadow, Stroke, Style, TextStyle, Vec2, Visuals,
 };
 
 use super::{BackdropKind, icons::ICON_FONT_FAMILY};
@@ -124,7 +122,7 @@ impl ThemeConfig {
         Self {
             theme,
             accent: None,
-            material_opacity: 0.70,
+            material_opacity: if cfg!(windows) { 0.70 } else { 1.0 },
             animations: true,
             backdrop: BackdropKind::Auto,
         }
@@ -510,8 +508,16 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
         _ => (safe_opacity * 255.0).round() as u8,
     };
     let is_acrylic = matches!(config.backdrop, BackdropKind::Acrylic);
+    let solid_nav =
+        matches!(config.backdrop, BackdropKind::None) || (cfg!(not(windows)) && !is_acrylic);
+    let nav_opacity = if solid_nav {
+        opacity
+    } else {
+        opacity.saturating_sub(72)
+    };
     if config.theme.is_dark() {
-        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic {
+        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic
+        {
             (
                 ((220.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(235),
                 ((210.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(225),
@@ -529,6 +535,7 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
         let accent = config
             .accent
             .unwrap_or_else(|| default_accent(config.theme));
+        let on_accent = contrast_foreground(accent, Color32::from_rgb(0, 0, 0));
         FluentPalette {
             text_primary: Color32::from_rgb(255, 255, 255),
             text_secondary: Color32::from_rgb(200, 200, 200),
@@ -536,9 +543,9 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
             accent,
             accent_hover: mix(accent, Color32::WHITE, 0.10),
             accent_pressed: mix(accent, Color32::BLACK, 0.14),
-            on_accent: Color32::from_rgb(0, 0, 0),
+            on_accent,
             app_bg: Color32::from_rgba_unmultiplied(32, 32, 32, opacity),
-            nav_bg: Color32::from_rgba_unmultiplied(24, 24, 24, opacity.saturating_sub(72)),
+            nav_bg: Color32::from_rgba_unmultiplied(24, 24, 24, nav_opacity),
             card_bg: Color32::from_rgba_unmultiplied(43, 43, 43, card_alpha),
             card_border: Color32::from_rgba_unmultiplied(255, 255, 255, 18),
             control_bg: Color32::from_rgba_unmultiplied(58, 58, 58, control_alpha),
@@ -558,7 +565,8 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
             shadow: Color32::from_rgba_unmultiplied(0, 0, 0, 76),
         }
     } else {
-        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic {
+        let (card_alpha, control_alpha, control_hover_alpha, control_pressed_alpha) = if is_acrylic
+        {
             (
                 ((225.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(235),
                 ((215.0 * (0.6 + 0.4 * safe_opacity)).round() as u8).min(225),
@@ -576,6 +584,7 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
         let accent = config
             .accent
             .unwrap_or_else(|| default_accent(config.theme));
+        let on_accent = contrast_foreground(accent, Color32::WHITE);
         FluentPalette {
             text_primary: Color32::from_rgb(27, 27, 27),
             text_secondary: Color32::from_rgb(92, 92, 92),
@@ -583,9 +592,9 @@ fn resolved_palette(config: ThemeConfig) -> FluentPalette {
             accent,
             accent_hover: mix(accent, Color32::WHITE, 0.08),
             accent_pressed: mix(accent, Color32::BLACK, 0.10),
-            on_accent: Color32::WHITE,
+            on_accent,
             app_bg: Color32::from_rgba_unmultiplied(243, 243, 243, opacity),
-            nav_bg: Color32::from_rgba_unmultiplied(249, 249, 249, opacity.saturating_sub(72)),
+            nav_bg: Color32::from_rgba_unmultiplied(249, 249, 249, nav_opacity),
             card_bg: Color32::from_rgba_unmultiplied(255, 255, 255, card_alpha),
             card_border: Color32::from_rgba_unmultiplied(0, 0, 0, 16),
             control_bg: Color32::from_rgba_unmultiplied(255, 255, 255, control_alpha),
@@ -660,13 +669,18 @@ struct StyleCacheKey {
 fn cached_style(config: ThemeConfig) -> Arc<Style> {
     const MAX_CACHE_ENTRIES: usize = 64;
     static CACHE: OnceLock<Mutex<HashMap<StyleCacheKey, Arc<Style>>>> = OnceLock::new();
+    let safe_opacity = if config.material_opacity.is_finite() {
+        config.material_opacity.clamp(0.0, 1.0)
+    } else {
+        0.70
+    };
     let key = StyleCacheKey {
         theme: config.theme,
         accent: config
             .accent
             .unwrap_or_else(|| default_accent(config.theme))
             .to_srgba_unmultiplied(),
-        material_opacity: (config.material_opacity.clamp(0.0, 1.0) * 100.0).round() as u8,
+        material_opacity: (safe_opacity * 100.0).round() as u8,
         backdrop: config.backdrop,
         animations: config.animations,
     };
@@ -709,7 +723,7 @@ fn style(config: ThemeConfig) -> Style {
     style.spacing.button_padding = Vec2::new(12.0, 6.0);
     style.spacing.interact_size = Vec2::new(40.0, 32.0);
     style.spacing.icon_width = 18.0;
-    style.spacing.icon_width_inner = 11.0;
+    style.spacing.icon_width_inner = 9.0;
     style.spacing.icon_spacing = 8.0;
     style.spacing.slider_width = 180.0;
     style.spacing.slider_rail_height = 4.0;
@@ -820,11 +834,20 @@ fn decompress_deflate_font(compressed: &[u8]) -> Vec<u8> {
     decompressed
 }
 
+fn cached_embedded_font(cache: &OnceLock<Vec<u8>>, compressed: &[u8]) -> Vec<u8> {
+    cache
+        .get_or_init(|| decompress_deflate_font(compressed))
+        .clone()
+}
+
 pub(crate) fn install_system_fonts(ctx: &egui::Context) {
+    static NOTO_SANS_SC: OnceLock<Vec<u8>> = OnceLock::new();
+    static CROSS_PLATFORM_ICONS: OnceLock<Vec<u8>> = OnceLock::new();
+
     let mut fonts = FontDefinitions::default();
 
     #[cfg(windows)]
-    let system_icon_font = {
+    let icon_bytes = {
         let windows_fonts = safe_windows_fonts_dir();
 
         if let Some(bytes) = read_first(&[
@@ -850,14 +873,26 @@ pub(crate) fn install_system_fonts(ctx: &egui::Context) {
             windows_fonts.join("SegoeIcons.ttf"),
             windows_fonts.join("segmdl2.ttf"),
         ])
+        .unwrap_or_else(|| {
+            cached_embedded_font(
+                &CROSS_PLATFORM_ICONS,
+                include_bytes!("../assets/FluentSystemIcons-CrossPlatform.ttf.deflate"),
+            )
+        })
     };
 
     #[cfg(not(windows))]
-    let system_icon_font: Option<Vec<u8>> = None;
+    let icon_bytes = cached_embedded_font(
+        &CROSS_PLATFORM_ICONS,
+        include_bytes!("../assets/FluentSystemIcons-CrossPlatform.ttf.deflate"),
+    );
 
-    // 内置合规开源中文字体：思源黑体 (Noto Sans SC, SIL Open Font License 1.1)
-    // 采用无损 Deflate 预压缩（节省 ~870KB PE 体积），运行时透明解压到内存，确保绝对无损与合规
-    let noto_bytes = decompress_deflate_font(include_bytes!("../assets/NotoSansSC-Medium.ttf.deflate"));
+    // Embedded open-source CJK font: Noto Sans SC (SIL OFL 1.1).
+    // Stored deflate-compressed and decompressed once into memory for lossless cross-platform CJK.
+    let noto_bytes = cached_embedded_font(
+        &NOTO_SANS_SC,
+        include_bytes!("../assets/NotoSansSC-Medium.ttf.deflate"),
+    );
     fonts.font_data.insert(
         "Noto Sans SC".into(),
         Arc::new(FontData::from_owned(noto_bytes).tweak(FontTweak {
@@ -871,11 +906,12 @@ pub(crate) fn install_system_fonts(ctx: &egui::Context) {
         .entry(FontFamily::Proportional)
         .or_default()
         .push("Noto Sans SC".into());
+    fonts
+        .families
+        .entry(FontFamily::Monospace)
+        .or_default()
+        .push("Noto Sans SC".into());
 
-    // 采用无损 Deflate 预压缩（节省 ~1.66MB PE 体积）
-    let icon_bytes = system_icon_font.unwrap_or_else(|| {
-        decompress_deflate_font(include_bytes!("../assets/FluentSystemIcons-CrossPlatform.ttf.deflate"))
-    });
     fonts.font_data.insert(
         ICON_FONT_FAMILY.into(),
         Arc::new(FontData::from_owned(icon_bytes)),
@@ -897,7 +933,9 @@ pub(crate) fn install_system_fonts(ctx: &egui::Context) {
 fn safe_windows_fonts_dir() -> PathBuf {
     if let Some(windir) = std::env::var_os("WINDIR").map(PathBuf::from)
         && windir.is_absolute()
-        && !windir.components().any(|c| matches!(c, std::path::Component::ParentDir))
+        && !windir
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
     {
         return windir.join("Fonts");
     }
@@ -915,7 +953,10 @@ fn read_first(paths: &[PathBuf]) -> Option<Vec<u8>> {
         let mut file = fs::File::open(path).ok()?;
         use std::io::Read;
         let mut buffer = Vec::with_capacity(meta.len() as usize);
-        file.by_ref().take(MAX_FONT_SIZE + 1).read_to_end(&mut buffer).ok()?;
+        file.by_ref()
+            .take(MAX_FONT_SIZE + 1)
+            .read_to_end(&mut buffer)
+            .ok()?;
         if buffer.len() > MAX_FONT_SIZE as usize {
             return None;
         }
@@ -923,11 +964,33 @@ fn read_first(paths: &[PathBuf]) -> Option<Vec<u8>> {
     })
 }
 
+pub(crate) fn contrast_foreground(background: Color32, fallback: Color32) -> Color32 {
+    let [r, g, b, _] = background.to_srgba_unmultiplied();
+    let lum = |c: u8| {
+        let s = f32::from(c) / 255.0;
+        if s <= 0.04045 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let l = 0.2126 * lum(r) + 0.7152 * lum(g) + 0.0722 * lum(b);
+    let contrast_white = 1.05 / (l + 0.05);
+    let contrast_black = (l + 0.05) / 0.05;
+    if (contrast_white - contrast_black).abs() < 0.15 {
+        fallback
+    } else if contrast_white >= contrast_black {
+        Color32::WHITE
+    } else {
+        Color32::BLACK
+    }
+}
+
 fn mix(a: Color32, b: Color32, amount: f32) -> Color32 {
     let amount = amount.clamp(0.0, 1.0);
     let [ar, ag, ab, aa] = a.to_srgba_unmultiplied();
     let [br, bg, bb, ba] = b.to_srgba_unmultiplied();
-    let channel = |x: u8, y: u8| ((x as f32 * (1.0 - amount)) + (y as f32 * amount)) as u8;
+    let channel = |x: u8, y: u8| ((x as f32 * (1.0 - amount)) + (y as f32 * amount)).round() as u8;
     Color32::from_rgba_unmultiplied(
         channel(ar, br),
         channel(ag, bg),
@@ -1054,7 +1117,10 @@ mod tests {
     fn safe_fonts_dir_and_reading() {
         let dir = safe_windows_fonts_dir();
         assert!(dir.is_absolute());
-        assert!(!dir.components().any(|c| matches!(c, std::path::Component::ParentDir)));
+        assert!(
+            !dir.components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        );
 
         // Non-existent path returns None
         assert!(read_first(&[PathBuf::from(r"C:\NonExistentFontFile12345.ttf")]).is_none());
@@ -1120,5 +1186,24 @@ mod tests {
         assert!(p_acrylic.app_bg.a() < p_opaque.app_bg.a());
         assert!(p_acrylic.card_bg.a() < p_opaque.card_bg.a());
         assert!(p_acrylic.control_bg.a() < p_opaque.control_bg.a());
+    }
+
+    #[test]
+    fn contrast_foreground_selects_readable_text_and_handles_nan_opacity() {
+        assert_eq!(
+            contrast_foreground(Color32::from_rgb(12, 12, 12), Color32::BLACK),
+            Color32::WHITE
+        );
+        assert_eq!(
+            contrast_foreground(Color32::from_rgb(245, 245, 245), Color32::WHITE),
+            Color32::BLACK
+        );
+        assert_eq!(
+            ThemeConfig::new(FluentTheme::Light).material_opacity,
+            if cfg!(windows) { 0.70 } else { 1.0 }
+        );
+        let style =
+            cached_style(ThemeConfig::new(FluentTheme::Dark).with_material_opacity(f32::NAN));
+        assert!(style.visuals.dark_mode);
     }
 }

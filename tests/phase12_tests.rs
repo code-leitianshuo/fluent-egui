@@ -1,9 +1,9 @@
 use eframe::egui::{self, Color32, Rect, vec2};
 use fluent_egui::winui::{
-    AutoSuggestBox, ColorSplitButton, ContentDialog, FluentIcon, FluentSlider,
-    FluentTheme, FluentTime, MediaPlayerElement, MenuItem, MenuFlyout,
-    NavigationGroup, NumberBox, RatingControl, SettingsChoiceRow, ShapeElement, ShapeKind,
-    SwipeControl, TabView, TeachingTip, TimePicker, Toast, ThemeConfig, install,
+    AutoSuggestBox, ColorSplitButton, ContentDialog, FluentIcon, FluentSlider, FluentTheme,
+    FluentTime, MediaPlayerElement, MenuFlyout, MenuItem, NavigationGroup, NumberBox,
+    RatingControl, SettingsChoiceRow, ShapeElement, ShapeKind, SwipeControl, TabView, TeachingTip,
+    ThemeConfig, TimePicker, Toast, install,
 };
 
 fn test_context() -> egui::Context {
@@ -49,8 +49,8 @@ fn test_number_box_inverted_range_and_negative_step() {
         let _ = ui.add(
             NumberBox::new(&mut val)
                 .range(50.0..=10.0) // Inverted range
-                .step(-2.0)         // Negative step
-                .width(12.0),       // Narrow width < 28.0
+                .step(-2.0) // Negative step
+                .width(12.0), // Narrow width < 28.0
         );
     });
     // Value clamped to sorted min..=max (10.0..=50.0)
@@ -122,7 +122,10 @@ fn test_rating_control_out_of_bounds_clamping() {
 fn test_autosuggest_box_narrow_width_and_clipping() {
     let ctx = test_context();
     let mut query = "A".to_string();
-    let suggestions = vec!["Apple".to_string(), "Apricot with extremely long name that exceeds bounds".to_string()];
+    let suggestions = vec![
+        "Apple".to_string(),
+        "Apricot with extremely long name that exceeds bounds".to_string(),
+    ];
     let _ = ctx.run_ui(Default::default(), |ui| {
         let resp = AutoSuggestBox::new(&mut query, suggestions.clone())
             .width(4.0) // < 8.0 width
@@ -135,8 +138,7 @@ fn test_autosuggest_box_narrow_width_and_clipping() {
 fn test_teaching_tip_invalid_target_rect_safety() {
     let ctx = test_context();
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let tip = TeachingTip::new("tip_test", "Title", "Message")
-            .target_rect(Rect::NOTHING);
+        let tip = TeachingTip::new("tip_test", "Title", "Message").target_rect(Rect::NOTHING);
         let resp = tip.show(ui.ctx(), FluentTheme::Light, true);
         assert!(!resp.primary_clicked);
         assert!(!resp.close_clicked);
@@ -187,7 +189,8 @@ fn test_swipe_control_text_clip_safety() {
         let control = SwipeControl::new(
             "Extremely long item text that could collide with revealed action button if unclipped",
             "Delete",
-        ).reveal(true);
+        )
+        .reveal(true);
         let resp = control.show(ui);
         assert!(!resp.action_clicked);
         assert!(!resp.reveal_requested);

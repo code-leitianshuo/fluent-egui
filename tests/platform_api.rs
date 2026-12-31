@@ -18,13 +18,15 @@ fn native_shell_api_remains_public() {
 
     #[cfg(feature = "glow")]
     {
-        let glow_opts = fluent_egui::winui::native_options_with_backend("Glow test", RenderBackend::Glow);
+        let glow_opts =
+            fluent_egui::winui::native_options_with_backend("Glow test", RenderBackend::Glow);
         assert!(matches!(glow_opts.renderer, eframe::Renderer::Glow));
     }
 
     #[cfg(feature = "wgpu")]
     {
-        let wgpu_opts = fluent_egui::winui::native_options_with_backend("Wgpu test", RenderBackend::Wgpu);
+        let wgpu_opts =
+            fluent_egui::winui::native_options_with_backend("Wgpu test", RenderBackend::Wgpu);
         assert!(matches!(wgpu_opts.renderer, eframe::Renderer::Wgpu));
     }
 }

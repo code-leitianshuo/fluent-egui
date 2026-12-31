@@ -1,12 +1,12 @@
 use eframe::egui::{self, Color32, Stroke, vec2};
 use fluent_egui::winui::{
-    icon_font_id, install, navigation_branch_item, navigation_child_item, navigation_item,
-    setting_row, AnimatedVisualPlayer, AnnotatedScrollBar, AnnotatedScrollBarLabel, AppBarButton,
+    AnimatedVisualPlayer, AnnotatedScrollBar, AnnotatedScrollBarLabel, AppBarButton,
     AppBarToggleButton, CalendarDatePicker, CalendarView, Canvas, CollectionItem, ColorGuidance,
     CompositionInteropStatus, FlipView, FluentContentButton, FluentDate, FluentIcon, FluentTheme,
     GalleryAnnotatedImage, GalleryImageHotspot, GridView, IconElement, ImagePlaceholder,
     LineElement, ListBox, RelativePanel, RichEditBox, RichTextBlock, SettingsNavigationRow,
-    ThemeConfig, Viewbox, XamlCompInterop,
+    ThemeConfig, Viewbox, XamlCompInterop, icon_font_id, install, navigation_branch_item,
+    navigation_child_item, navigation_item, setting_row,
 };
 
 fn test_context() -> egui::Context {
@@ -71,16 +71,17 @@ fn test_layout_primitives_negative_size_safety() {
         assert_eq!(canvas_res.inner, 42);
         assert!(!canvas_res.response.rect.is_negative());
 
-        let panel_res = RelativePanel::new(vec2(-15.0, -25.0))
-            .show(ui, |_| "panel");
+        let panel_res = RelativePanel::new(vec2(-15.0, -25.0)).show(ui, |_| "panel");
         assert_eq!(panel_res.inner, "panel");
         assert!(!panel_res.response.rect.is_negative());
 
-        let viewbox_res = Viewbox::new(vec2(-10.0, -10.0))
-            .show(ui, |ui| ui.label("inner"));
+        let viewbox_res = Viewbox::new(vec2(-10.0, -10.0)).show(ui, |ui| ui.label("inner"));
         assert!(!viewbox_res.response.rect.is_negative());
 
-        let line_res = ui.add(LineElement::new(vec2(-40.0, -40.0), Stroke::new(1.0, Color32::RED)));
+        let line_res = ui.add(LineElement::new(
+            vec2(-40.0, -40.0),
+            Stroke::new(1.0, Color32::RED),
+        ));
         assert!(!line_res.rect.is_negative());
     });
 }
@@ -97,7 +98,9 @@ fn test_motion_elements_negative_size_safety() {
             .show(ui, |_, _, _| true);
         assert!(!player_res.response.rect.is_negative());
 
-        let comp_res = ui.add(XamlCompInterop::new(CompositionInteropStatus::EguiFallback).size(vec2(-30.0, -30.0)));
+        let comp_res = ui.add(
+            XamlCompInterop::new(CompositionInteropStatus::EguiFallback).size(vec2(-30.0, -30.0)),
+        );
         assert!(!comp_res.rect.is_negative());
     });
 }
@@ -138,11 +141,12 @@ fn test_flip_view_narrow_width_no_button_overlap() {
             vec2(40.0, 40.0),
             egui::Layout::top_down(egui::Align::Center),
             |ui| {
-                let _ = FlipView::new(&mut selected, 3)
-                    .size(vec2(40.0, 40.0))
-                    .show(ui, |ui, page| {
-                        ui.label(format!("Page {page}"));
-                    });
+                let _ =
+                    FlipView::new(&mut selected, 3)
+                        .size(vec2(40.0, 40.0))
+                        .show(ui, |ui, page| {
+                            ui.label(format!("Page {page}"));
+                        });
             },
         );
     });
@@ -164,12 +168,11 @@ fn test_container_button_small_size_no_inverted_rect() {
     // P13-10: FluentContentButton with small or negative size does not panic
     let ctx = test_context();
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let resp1 = FluentContentButton::new(vec2(4.0, 4.0), "btn1")
-            .show(ui, |ui| ui.label("x"));
+        let resp1 = FluentContentButton::new(vec2(4.0, 4.0), "btn1").show(ui, |ui| ui.label("x"));
         assert!(!resp1.response.rect.is_negative());
 
-        let resp2 = FluentContentButton::new(vec2(-10.0, -10.0), "btn2")
-            .show(ui, |ui| ui.label("y"));
+        let resp2 =
+            FluentContentButton::new(vec2(-10.0, -10.0), "btn2").show(ui, |ui| ui.label("y"));
         assert!(!resp2.response.rect.is_negative());
     });
 }
@@ -214,8 +217,10 @@ fn test_collection_row_text_clipping_bounds() {
     let ctx = test_context();
     let mut selected = 0;
     let items = vec![
-        CollectionItem::new("Very Long Item Title That Exceeds The Available Width Of The Container")
-            .subtitle("Equally Long Subtitle Description Text String"),
+        CollectionItem::new(
+            "Very Long Item Title That Exceeds The Available Width Of The Container",
+        )
+        .subtitle("Equally Long Subtitle Description Text String"),
     ];
     let _ = ctx.run_ui(Default::default(), |ui| {
         ui.allocate_ui_with_layout(
@@ -251,9 +256,10 @@ fn test_annotated_scroll_bar_label_clipping() {
     // P13-15: AnnotatedScrollBar labels clipped safely
     let ctx = test_context();
     let mut value = 0.3;
-    let labels = vec![
-        AnnotatedScrollBarLabel::new("Very Long ScrollBar Marker Label Extending Outside Rail", 0.3),
-    ];
+    let labels = vec![AnnotatedScrollBarLabel::new(
+        "Very Long ScrollBar Marker Label Extending Outside Rail",
+        0.3,
+    )];
     let _ = ctx.run_ui(Default::default(), |ui| {
         let resp = ui.add(
             AnnotatedScrollBar::new(&mut value, &[])
@@ -344,12 +350,10 @@ fn test_image_placeholder_negative_size_and_clipping() {
     // P13-20: ImagePlaceholder handles negative size and long label
     let ctx = test_context();
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let resp = ui.add(
-            ImagePlaceholder::new(
-                "Extremely Long Image Placeholder Label Exceeding Rect",
-                vec2(-20.0, -20.0),
-            ),
-        );
+        let resp = ui.add(ImagePlaceholder::new(
+            "Extremely Long Image Placeholder Label Exceeding Rect",
+            vec2(-20.0, -20.0),
+        ));
         assert!(!resp.rect.is_negative());
     });
 }

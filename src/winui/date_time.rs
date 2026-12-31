@@ -1,6 +1,6 @@
 use eframe::egui::{
-    self, Align, Align2, CornerRadius, FontId, InnerResponse, Layout, Margin, Rect, Response, Sense,
-    Stroke, StrokeKind, Ui, Widget, pos2, vec2,
+    self, Align, Align2, CornerRadius, FontId, InnerResponse, Layout, Margin, Rect, Response,
+    Sense, Stroke, StrokeKind, Ui, Widget, pos2, vec2,
 };
 
 use super::{FluentIcon, FluentTheme, combo_option, fluent_combo_box, icon_font_id, palette};
@@ -68,7 +68,11 @@ impl FluentDate {
     }
 
     /// A sentinel constant representing an unset or unselected calendar date.
-    pub const UNSET: Self = Self { year: 0, month: 0, day: 0 };
+    pub const UNSET: Self = Self {
+        year: 0,
+        month: 0,
+        day: 0,
+    };
 
     /// Creates an unset date value representing no selection.
     pub const fn unset() -> Self {
@@ -235,7 +239,11 @@ fn draw_calendar(ui: &mut Ui, date: &mut FluentDate) -> Response {
     let p = palette(theme);
     let mut changed = before != *date;
     let avail_w = ui.available_width();
-    let width = if avail_w > 0.0 { 280.0_f32.min(avail_w) } else { 280.0 };
+    let width = if avail_w > 0.0 {
+        280.0_f32.min(avail_w)
+    } else {
+        280.0
+    };
     let cell_w = (width / 7.0).max(16.0);
     let cell = vec2(cell_w, 34.0);
     let response = ui
@@ -243,12 +251,8 @@ fn draw_calendar(ui: &mut Ui, date: &mut FluentDate) -> Response {
             ui.set_width(width);
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new(format!(
-                        "{} {}",
-                        month_name(date.month),
-                        date.year
-                    ))
-                    .strong(),
+                    egui::RichText::new(format!("{} {}", month_name(date.month), date.year))
+                        .strong(),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui
@@ -488,8 +492,11 @@ impl<'a> CalendarDatePicker<'a> {
         };
         let text_left = rect.left() + 10.0;
         let text_right = (rect.right() - 28.0).max(text_left);
-        let text_clip = Rect::from_min_max(pos2(text_left, rect.top()), pos2(text_right, rect.bottom()));
-        let text_painter = ui.painter().with_clip_rect(text_clip.intersect(ui.clip_rect()));
+        let text_clip =
+            Rect::from_min_max(pos2(text_left, rect.top()), pos2(text_right, rect.bottom()));
+        let text_painter = ui
+            .painter()
+            .with_clip_rect(text_clip.intersect(ui.clip_rect()));
         text_painter.text(
             pos2(text_left, rect.center().y - 0.5),
             Align2::LEFT_CENTER,
@@ -592,7 +599,9 @@ impl Widget for DatePicker<'_> {
             .value
             .day
             .clamp(1, days_in_month(self.value.year, self.value.month));
-        let picker_id = self.id_salt.unwrap_or_else(|| ui.next_auto_id().with("fluent_date_picker"));
+        let picker_id = self
+            .id_salt
+            .unwrap_or_else(|| ui.next_auto_id().with("fluent_date_picker"));
         let column = ((self.width - 8.0) / 3.0).max(24.0);
         let response = ui
             .horizontal(|ui| {
@@ -601,18 +610,14 @@ impl Widget for DatePicker<'_> {
                     .width(column)
                     .show_ui(ui, |ui| {
                         for month in 1..=12 {
-                            if combo_option(
-                                ui,
-                                month_name(month),
-                                self.value.month == month,
-                            )
-                            .clicked()
+                            if combo_option(ui, month_name(month), self.value.month == month)
+                                .clicked()
                             {
                                 self.value.month = month;
-                                self.value.day = self.value.day.clamp(
-                                    1,
-                                    days_in_month(self.value.year, self.value.month),
-                                );
+                                self.value.day = self
+                                    .value
+                                    .day
+                                    .clamp(1, days_in_month(self.value.year, self.value.month));
                                 ui.close();
                             }
                         }
@@ -634,10 +639,10 @@ impl Widget for DatePicker<'_> {
                             if combo_option(ui, year.to_string(), self.value.year == year).clicked()
                             {
                                 self.value.year = year;
-                                self.value.day = self.value.day.clamp(
-                                    1,
-                                    days_in_month(self.value.year, self.value.month),
-                                );
+                                self.value.day = self
+                                    .value
+                                    .day
+                                    .clamp(1, days_in_month(self.value.year, self.value.month));
                                 ui.close();
                             }
                         }
@@ -773,7 +778,9 @@ impl Widget for TimePicker<'_> {
         let before = *self.value;
         self.value.hour = self.value.hour.min(23);
         self.value.minute = self.value.minute.min(59);
-        let picker_id = self.id_salt.unwrap_or_else(|| ui.next_auto_id().with("fluent_time_picker"));
+        let picker_id = self
+            .id_salt
+            .unwrap_or_else(|| ui.next_auto_id().with("fluent_time_picker"));
         let twelve_hour = self.clock == TimePickerClock::TwelveHour;
         let column_count = if twelve_hour { 3.0 } else { 2.0 };
         let column = ((self.width - 4.0 * (column_count - 1.0)) / column_count).max(24.0);
@@ -813,22 +820,25 @@ impl Widget for TimePicker<'_> {
                             }
                         }
                     });
-                fluent_combo_box(picker_id.with("minute"), format!("{:02}", self.value.minute))
-                    .width(column)
-                    .show_ui(ui, |ui| {
-                        for minute in (0..60).step_by(step) {
-                            if combo_option(
-                                ui,
-                                format!("{:02}", minute),
-                                self.value.minute == minute as u8,
-                            )
-                            .clicked()
-                            {
-                                self.value.minute = minute as u8;
-                                ui.close();
-                            }
+                fluent_combo_box(
+                    picker_id.with("minute"),
+                    format!("{:02}", self.value.minute),
+                )
+                .width(column)
+                .show_ui(ui, |ui| {
+                    for minute in (0..60).step_by(step) {
+                        if combo_option(
+                            ui,
+                            format!("{:02}", minute),
+                            self.value.minute == minute as u8,
+                        )
+                        .clicked()
+                        {
+                            self.value.minute = minute as u8;
+                            ui.close();
                         }
-                    });
+                    }
+                });
                 if twelve_hour {
                     fluent_combo_box(
                         picker_id.with("period"),
@@ -998,8 +1008,14 @@ mod tests {
         crate::winui::theme::install_system_fonts(&ctx);
         let mut d1 = FluentDate::new(2026, 9, 6);
         let mut d2 = FluentDate::new(2026, 10, 1);
-        let mut t1 = FluentTime { hour: 10, minute: 30 };
-        let mut t2 = FluentTime { hour: 14, minute: 45 };
+        let mut t1 = FluentTime {
+            hour: 10,
+            minute: 30,
+        };
+        let mut t2 = FluentTime {
+            hour: 14,
+            minute: 45,
+        };
 
         let _ = ctx.run_ui(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -1016,6 +1032,3 @@ mod tests {
         });
     }
 }
-
-
-

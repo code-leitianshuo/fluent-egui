@@ -1,6 +1,6 @@
 use eframe::egui::{
-    self, Align, Align2, Color32, FontId, InnerResponse, Layout, Margin, Rect,
-    Response, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, pos2, vec2,
+    self, Align, Align2, Color32, FontId, InnerResponse, Layout, Margin, Rect, Response, RichText,
+    Sense, Stroke, StrokeKind, Ui, Vec2, Widget, pos2, vec2,
 };
 
 use super::{
@@ -356,7 +356,11 @@ fn capability_surface<R>(
         .inner_margin(Margin::same(12))
         .show(ui, |ui| {
             let avail_w = ui.available_width().max(0.0);
-            let safe_width = if avail_w > 0.0 { size.x.min(avail_w) } else { size.x };
+            let safe_width = if avail_w > 0.0 {
+                size.x.min(avail_w)
+            } else {
+                size.x
+            };
             let safe_size = vec2(safe_width, size.y);
             ui.set_min_size(safe_size);
             ui.horizontal(|ui| {
@@ -366,7 +370,8 @@ fn capability_surface<R>(
                         .color(p.text_primary),
                 );
                 let text_w = (ui.available_width() - 100.0).max(40.0);
-                ui.allocate_ui_with_layout(vec2(text_w, 28.0), Layout::top_down(Align::Min), |ui| {
+                ui.allocate_ui_with_layout(vec2(text_w, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_max_width(text_w);
                     ui.add(egui::Label::new(egui::RichText::new(title).strong()).wrap());
                     if avail_w >= 220.0 {
                         ui.add(
@@ -393,7 +398,6 @@ fn capability_surface<R>(
             add_contents(ui)
         })
 }
-
 
 /// Preview surface placeholder for WinUI `WebView2`.
 pub struct WebView2 {
@@ -453,11 +457,7 @@ impl WebView2 {
     }
 
     /// Renders the WebView2 preview with fallback contents.
-    pub fn show<R>(
-        self,
-        ui: &mut Ui,
-        add_fallback: impl FnOnce(&mut Ui) -> R,
-    ) -> InnerResponse<R> {
+    pub fn show<R>(self, ui: &mut Ui, add_fallback: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let size = self.size;
         let status = self.status.clone();
         let url = self.url.clone();
@@ -506,7 +506,10 @@ impl WebView2 {
                 if let Some(ref target_url) = self.url {
                     ui.horizontal(|ui| {
                         ui.add_enabled(self.can_go_back, IconButton::new(FluentIcon::ChevronLeft));
-                        ui.add_enabled(self.can_go_forward, IconButton::new(FluentIcon::ChevronRight));
+                        ui.add_enabled(
+                            self.can_go_forward,
+                            IconButton::new(FluentIcon::ChevronRight),
+                        );
                         ui.add(IconButton::new(FluentIcon::Refresh));
                         let mut display_url = target_url.clone();
                         let bar_w = (ui.available_width() - 8.0).max(80.0);
@@ -592,11 +595,7 @@ impl CaptureElement {
     }
 
     /// Renders standard capability surface for camera preview.
-    pub fn show<R>(
-        self,
-        ui: &mut Ui,
-        add_fallback: impl FnOnce(&mut Ui) -> R,
-    ) -> InnerResponse<R> {
+    pub fn show<R>(self, ui: &mut Ui, add_fallback: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         capability_surface(
             ui,
             "CaptureElement",
@@ -629,19 +628,29 @@ impl CaptureElement {
         let p = current_palette(ui);
         let mut capture_clicked = false;
         let (rect, response) = ui.allocate_exact_size(self.size, Sense::click());
-        ui.painter().rect_filled(rect, 4, Color32::from_rgb(18, 18, 18));
-        ui.painter().rect_stroke(rect, 4, Stroke::new(1.0, p.control_border), StrokeKind::Inside);
+        ui.painter()
+            .rect_filled(rect, 4, Color32::from_rgb(18, 18, 18));
+        ui.painter().rect_stroke(
+            rect,
+            4,
+            Stroke::new(1.0, p.control_border),
+            StrokeKind::Inside,
+        );
 
         let bracket_len = 16.0;
         let corner_pad = 12.0;
         let white = Color32::from_white_alpha(180);
         let stroke = Stroke::new(1.5, white);
         let tl = rect.min + vec2(corner_pad, corner_pad);
-        ui.painter().line_segment([tl, tl + vec2(bracket_len, 0.0)], stroke);
-        ui.painter().line_segment([tl, tl + vec2(0.0, bracket_len)], stroke);
+        ui.painter()
+            .line_segment([tl, tl + vec2(bracket_len, 0.0)], stroke);
+        ui.painter()
+            .line_segment([tl, tl + vec2(0.0, bracket_len)], stroke);
         let br = rect.max - vec2(corner_pad, corner_pad);
-        ui.painter().line_segment([br, br - vec2(bracket_len, 0.0)], stroke);
-        ui.painter().line_segment([br, br - vec2(0.0, bracket_len)], stroke);
+        ui.painter()
+            .line_segment([br, br - vec2(bracket_len, 0.0)], stroke);
+        ui.painter()
+            .line_segment([br, br - vec2(0.0, bracket_len)], stroke);
 
         let hud_text = if self.mirror {
             format!("{} | Mirrored", self.resolution)
@@ -656,10 +665,8 @@ impl CaptureElement {
             Color32::WHITE,
         );
 
-        let btn_rect = Rect::from_center_size(
-            pos2(rect.center().x, rect.max.y - 20.0),
-            vec2(28.0, 28.0),
-        );
+        let btn_rect =
+            Rect::from_center_size(pos2(rect.center().x, rect.max.y - 20.0), vec2(28.0, 28.0));
         let btn_resp = ui.interact(btn_rect, ui.id().with("capture_shutter"), Sense::click());
         let circle_fill = if btn_resp.is_pointer_button_down_on() {
             p.accent_pressed
@@ -668,8 +675,13 @@ impl CaptureElement {
         } else {
             Color32::WHITE
         };
-        ui.painter().circle_filled(btn_rect.center(), 12.0, circle_fill);
-        ui.painter().circle_stroke(btn_rect.center(), 14.0, Stroke::new(2.0, Color32::from_white_alpha(150)));
+        ui.painter()
+            .circle_filled(btn_rect.center(), 12.0, circle_fill);
+        ui.painter().circle_stroke(
+            btn_rect.center(),
+            14.0,
+            Stroke::new(2.0, Color32::from_white_alpha(150)),
+        );
         if btn_resp.clicked() {
             capture_clicked = true;
         }
@@ -787,11 +799,7 @@ impl MapControl {
     }
 
     /// Renders standard capability surface for map control.
-    pub fn show<R>(
-        self,
-        ui: &mut Ui,
-        add_fallback: impl FnOnce(&mut Ui) -> R,
-    ) -> InnerResponse<R> {
+    pub fn show<R>(self, ui: &mut Ui, add_fallback: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         capability_surface(
             ui,
             "MapControl",
@@ -815,30 +823,50 @@ impl MapControl {
         }
 
         let bg_fill = match self.map_style {
-            MapStyle::Road => if ui.visuals().dark_mode { Color32::from_rgb(32, 36, 42) } else { Color32::from_rgb(235, 238, 242) },
+            MapStyle::Road => {
+                if ui.visuals().dark_mode {
+                    Color32::from_rgb(32, 36, 42)
+                } else {
+                    Color32::from_rgb(235, 238, 242)
+                }
+            }
             MapStyle::Aerial => Color32::from_rgb(24, 40, 32),
             MapStyle::Hybrid => Color32::from_rgb(28, 44, 48),
         };
         ui.painter().rect_filled(rect, 4, bg_fill);
-        ui.painter().rect_stroke(rect, 4, Stroke::new(1.0, p.control_border), StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect,
+            4,
+            Stroke::new(1.0, p.control_border),
+            StrokeKind::Inside,
+        );
 
         let grid_stroke = Stroke::new(1.0, Color32::from_black_alpha(20));
         let step = 30.0;
         let mut x = rect.left() + step;
         while x < rect.right() {
-            ui.painter().line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], grid_stroke);
+            ui.painter()
+                .line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], grid_stroke);
             x += step;
         }
         let mut y = rect.top() + step;
         while y < rect.bottom() {
-            ui.painter().line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], grid_stroke);
+            ui.painter()
+                .line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], grid_stroke);
             y += step;
         }
 
         ui.painter().circle_filled(rect.center(), 5.0, p.accent);
-        ui.painter().circle_stroke(rect.center(), 7.0, Stroke::new(1.5, Color32::WHITE));
+        ui.painter()
+            .circle_stroke(rect.center(), 7.0, Stroke::new(1.5, Color32::WHITE));
 
-        let coord_text = format!("{:.4}° N, {:.4}° W | Zoom {:.1}x | {}", self.center.0.abs(), self.center.1.abs(), self.zoom_level, self.map_style.label());
+        let coord_text = format!(
+            "{:.4}° N, {:.4}° W | Zoom {:.1}x | {}",
+            self.center.0.abs(),
+            self.center.1.abs(),
+            self.zoom_level,
+            self.map_style.label()
+        );
         ui.painter().text(
             rect.left_bottom() + vec2(10.0, -8.0),
             Align2::LEFT_BOTTOM,
@@ -905,11 +933,7 @@ impl ContentIsland {
     }
 
     /// Renders the content island surface with fallback contents.
-    pub fn show<R>(
-        self,
-        ui: &mut Ui,
-        add_fallback: impl FnOnce(&mut Ui) -> R,
-    ) -> InnerResponse<R> {
+    pub fn show<R>(self, ui: &mut Ui, add_fallback: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let is_connected = self.is_connected;
         let id_str = self.island_id.clone().unwrap_or_else(|| "Island#1".into());
         capability_surface(
@@ -921,8 +945,20 @@ impl ContentIsland {
             self.size,
             |ui| {
                 ui.horizontal(|ui| {
-                    let badge = if is_connected { "Connected" } else { "Disconnected" };
-                    ui.label(RichText::new(format!("[{id_str}] {badge}")).size(11.0).color(if is_connected { Color32::from_rgb(16, 124, 65) } else { Color32::from_rgb(196, 43, 28) }));
+                    let badge = if is_connected {
+                        "Connected"
+                    } else {
+                        "Disconnected"
+                    };
+                    ui.label(
+                        RichText::new(format!("[{id_str}] {badge}"))
+                            .size(11.0)
+                            .color(if is_connected {
+                                Color32::from_rgb(16, 124, 65)
+                            } else {
+                                Color32::from_rgb(196, 43, 28)
+                            }),
+                    );
                 });
                 add_fallback(ui)
             },
@@ -980,11 +1016,7 @@ impl MultipleWindows {
     }
 
     /// Renders the multi-window control surface with fallback contents.
-    pub fn show<R>(
-        self,
-        ui: &mut Ui,
-        add_fallback: impl FnOnce(&mut Ui) -> R,
-    ) -> InnerResponse<R> {
+    pub fn show<R>(self, ui: &mut Ui, add_fallback: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let count = self.window_count;
         let title = self.window_title.clone();
         capability_surface(
@@ -996,7 +1028,9 @@ impl MultipleWindows {
             self.size,
             |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{title} (Active windows: {count})")).size(11.0));
+                    ui.label(
+                        RichText::new(format!("{title} (Active windows: {count})")).size(11.0),
+                    );
                 });
                 add_fallback(ui)
             },
@@ -1118,7 +1152,9 @@ impl<'a> MediaPlayerElement<'a> {
                     ui.allocate_exact_size(vec2(ui.available_width(), 54.0), Sense::hover());
                 ui.painter()
                     .rect_filled(preview, 3, Color32::from_rgb(24, 24, 24));
-                let preview_painter = ui.painter().with_clip_rect(preview.intersect(ui.clip_rect()));
+                let preview_painter = ui
+                    .painter()
+                    .with_clip_rect(preview.intersect(ui.clip_rect()));
                 let display_title = title.as_deref().unwrap_or("Media preview");
                 preview_painter.text(
                     preview.center(),
@@ -1131,10 +1167,14 @@ impl<'a> MediaPlayerElement<'a> {
                 let avail_transport_w = ui.available_width();
                 let compact = avail_transport_w < 260.0;
 
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if !compact {
                         // Rewind 5%
-                        if ui.add(IconButton::new(FluentIcon::ChevronLeft)).on_hover_text("Rewind 5%").clicked() {
+                        if ui
+                            .add(IconButton::new(FluentIcon::ChevronLeft))
+                            .on_hover_text("Rewind 5%")
+                            .clicked()
+                        {
                             *position = (*position - 0.05).max(0.0);
                             changed = true;
                         }
@@ -1153,13 +1193,21 @@ impl<'a> MediaPlayerElement<'a> {
                     }
                     if !compact {
                         // Stop
-                        if ui.add(IconButton::new(FluentIcon::Close)).on_hover_text("Stop").clicked() {
+                        if ui
+                            .add(IconButton::new(FluentIcon::Close))
+                            .on_hover_text("Stop")
+                            .clicked()
+                        {
                             *playing = false;
                             *position = 0.0;
                             changed = true;
                         }
                         // Fast forward 5%
-                        if ui.add(IconButton::new(FluentIcon::ChevronRight)).on_hover_text("Fast forward 5%").clicked() {
+                        if ui
+                            .add(IconButton::new(FluentIcon::ChevronRight))
+                            .on_hover_text("Fast forward 5%")
+                            .clicked()
+                        {
                             *position = (*position + 0.05).min(1.0);
                             changed = true;
                         }
@@ -1169,7 +1217,8 @@ impl<'a> MediaPlayerElement<'a> {
                         (avail_transport_w - 90.0).clamp(40.0, 150.0)
                     } else {
                         (avail_transport_w - 140.0).clamp(60.0, 220.0)
-                    };
+                    }
+                    .min(avail_transport_w.max(0.0));
                     if ui
                         .add(FluentSlider::new(position, 0.0..=1.0).width(slider_w))
                         .changed()
@@ -1181,13 +1230,18 @@ impl<'a> MediaPlayerElement<'a> {
                     let time_str = if compact {
                         format!("{:02}:{:02}", elapsed_secs / 60, elapsed_secs % 60)
                     } else {
-                        format!("{:02}:{:02} / {}", elapsed_secs / 60, elapsed_secs % 60, duration_label)
+                        format!(
+                            "{:02}:{:02} / {}",
+                            elapsed_secs / 60,
+                            elapsed_secs % 60,
+                            duration_label
+                        )
                     };
                     ui.label(RichText::new(time_str).size(11.0));
                 });
 
                 if let Some(vol) = volume {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
                         let is_muted = muted.as_ref().is_some_and(|m| **m) || *vol <= 0.0;
                         let mut btn = IconButton::new(FluentIcon::Volume);
@@ -1199,7 +1253,11 @@ impl<'a> MediaPlayerElement<'a> {
                             *m = !*m;
                             changed = true;
                         }
-                        if ui.add(FluentSlider::new(vol, 0.0..=100.0).width(120.0)).changed() {
+                        let vol_w = 120.0f32.min((avail_transport_w - 84.0).max(40.0));
+                        if ui
+                            .add(FluentSlider::new(vol, 0.0..=100.0).width(vol_w))
+                            .changed()
+                        {
                             changed = true;
                         }
                         ui.label(RichText::new(format!("{:.0}%", *vol)).size(11.0));
@@ -1328,7 +1386,11 @@ impl<'a> SoundControl<'a> {
                 });
 
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("Output: {device}")).size(11.0).color(p.text_secondary));
+                    ui.label(
+                        RichText::new(format!("Output: {device}"))
+                            .size(11.0)
+                            .color(p.text_secondary),
+                    );
                     if spatial {
                         ui.label(RichText::new("[Spatial Sound]").size(11.0).color(p.accent));
                     }
@@ -1851,30 +1913,54 @@ impl StoragePickers {
             |ui| {
                 let p = current_palette(ui);
                 ui.horizontal(|ui| {
-                    if ui.add(AccentButton::new("Open file").icon(FluentIcon::OpenFile)).clicked() {
+                    if ui
+                        .add(AccentButton::new("Open file").icon(FluentIcon::OpenFile))
+                        .clicked()
+                    {
                         open_file_clicked = true;
                     }
-                    if ui.add(FluentButton::new("Save as").icon(FluentIcon::Save)).clicked() {
+                    if ui
+                        .add(FluentButton::new("Save as").icon(FluentIcon::Save))
+                        .clicked()
+                    {
                         save_as_clicked = true;
                     }
-                    if ui.add(FluentButton::new("Choose folder").icon(FluentIcon::Folder)).clicked() {
+                    if ui
+                        .add(FluentButton::new("Choose folder").icon(FluentIcon::Folder))
+                        .clicked()
+                    {
                         choose_folder_clicked = true;
                     }
                 });
 
                 if let Some(ref path) = selected_path {
-                    ui.label(RichText::new(format!("Selected: {path}")).size(11.0).color(p.text_secondary));
-                } else if let Some(req) = open_req.as_ref().or(save_req.as_ref()).filter(|r| !r.file_filters.is_empty()) {
-                    ui.label(RichText::new(format!("Filters: {}", req.file_filters.join(", "))).size(11.0).color(p.text_secondary));
+                    ui.label(
+                        RichText::new(format!("Selected: {path}"))
+                            .size(11.0)
+                            .color(p.text_secondary),
+                    );
+                } else if let Some(req) = open_req
+                    .as_ref()
+                    .or(save_req.as_ref())
+                    .filter(|r| !r.file_filters.is_empty())
+                {
+                    ui.label(
+                        RichText::new(format!("Filters: {}", req.file_filters.join(", ")))
+                            .size(11.0)
+                            .color(p.text_secondary),
+                    );
                 }
             },
         );
         let active_request = if open_file_clicked {
-            self.open_request.or_else(|| Some(StoragePickerRequest::open_file()))
+            self.open_request
+                .or_else(|| Some(StoragePickerRequest::open_file()))
         } else if save_as_clicked {
-            self.save_request.or_else(|| Some(StoragePickerRequest::save_file()))
+            self.save_request
+                .or_else(|| Some(StoragePickerRequest::save_file()))
         } else if choose_folder_clicked {
-            self.folder_request.or_else(|| Some(StoragePickerRequest::pick_folder()))
+            self.folder_request
+                .or_else(|| Some(StoragePickerRequest::pick_folder()))
         } else {
             None
         };
@@ -2145,7 +2231,10 @@ impl<'a> JumpList<'a> {
             |ui| {
                 let all_items = self.items.iter().chain(self.custom_items.iter());
                 for (index, item) in all_items.enumerate() {
-                    if ui.add(FluentButton::subtle(item).icon(FluentIcon::OpenFile)).clicked() {
+                    if ui
+                        .add(FluentButton::subtle(item).icon(FluentIcon::OpenFile))
+                        .clicked()
+                    {
                         selected = Some(index);
                     }
                 }
@@ -2219,13 +2308,25 @@ impl AppWindow {
                     }
                 });
                 ui.horizontal(|ui| {
-                    if ui.add(IconButton::new(FluentIcon::Window)).on_hover_text("Maximize").clicked() {
+                    if ui
+                        .add(IconButton::new(FluentIcon::Window))
+                        .on_hover_text("Maximize")
+                        .clicked()
+                    {
                         maximize_clicked = true;
                     }
-                    if ui.add(IconButton::new(FluentIcon::ChevronDown)).on_hover_text("Minimize").clicked() {
+                    if ui
+                        .add(IconButton::new(FluentIcon::ChevronDown))
+                        .on_hover_text("Minimize")
+                        .clicked()
+                    {
                         minimize_clicked = true;
                     }
-                    if ui.add(IconButton::new(FluentIcon::Refresh)).on_hover_text("Restore").clicked() {
+                    if ui
+                        .add(IconButton::new(FluentIcon::Refresh))
+                        .on_hover_text("Restore")
+                        .clicked()
+                    {
                         restore_clicked = true;
                     }
                 });
@@ -2356,17 +2457,19 @@ impl<'a> ClipboardControl<'a> {
                         .clicked()
                     {
                         paste_clicked = true;
-                        let pasted = ui.input(|i| {
-                            for event in &i.events {
-                                if let egui::Event::Paste(text) = event {
-                                    return Some(text.clone());
+                        let pasted = ui
+                            .input(|i| {
+                                for event in &i.events {
+                                    if let egui::Event::Paste(text) = event {
+                                        return Some(text.clone());
+                                    }
                                 }
-                            }
-                            None
-                        }).or_else(|| {
-                            let clip = get_platform_clipboard();
-                            if !clip.is_empty() { Some(clip) } else { None }
-                        });
+                                None
+                            })
+                            .or_else(|| {
+                                let clip = get_platform_clipboard();
+                                if !clip.is_empty() { Some(clip) } else { None }
+                            });
 
                         if let Some(text) = pasted {
                             *self.text = text;
@@ -2432,7 +2535,11 @@ impl<'a> ColorPicker<'a> {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub const fn new(color: &'a mut Color32) -> Self {
-        Self { color, alpha: true, show_hex: false }
+        Self {
+            color,
+            alpha: true,
+            show_hex: false,
+        }
     }
 
     /// Configures or reads the `alpha` option.
@@ -2465,19 +2572,50 @@ impl Widget for ColorPicker<'_> {
         if self.show_hex {
             ui.horizontal(|ui| {
                 let mut resp = egui::color_picker::color_edit_button_srgba(ui, self.color, alpha);
-                let mut hex_str = format!("#{:02X}{:02X}{:02X}", self.color.r(), self.color.g(), self.color.b());
-                if ui.add_sized([80.0, 20.0], egui::TextEdit::singleline(&mut hex_str)).changed() {
+                let hex_id = resp.id.with("hex_edit");
+                let last_color_id = resp.id.with("hex_last_color");
+                let formatted = format!(
+                    "#{:02X}{:02X}{:02X}",
+                    self.color.r(),
+                    self.color.g(),
+                    self.color.b()
+                );
+                let last_color = ui.ctx().data(|d| d.get_temp::<Color32>(last_color_id));
+                let is_focused = ui.ctx().memory(|m| m.has_focus(hex_id));
+                let mut hex_str = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<String>(hex_id))
+                    .unwrap_or_else(|| formatted.clone());
+                if resp.changed() || (!is_focused && last_color != Some(*self.color)) {
+                    hex_str = formatted.clone();
+                }
+                let text_resp = ui.add_sized(
+                    [80.0, 20.0],
+                    egui::TextEdit::singleline(&mut hex_str).id(hex_id),
+                );
+                if text_resp.changed() {
                     let cleaned = hex_str.trim().trim_start_matches('#');
-                    if cleaned.len() == 6 {
+                    if cleaned.len() == 6 && cleaned.is_ascii() {
                         let r = u8::from_str_radix(&cleaned[0..2], 16);
                         let g = u8::from_str_radix(&cleaned[2..4], 16);
                         let b = u8::from_str_radix(&cleaned[4..6], 16);
                         if let (Ok(r), Ok(g), Ok(b)) = (r, g, b) {
-                            *self.color = Color32::from_rgba_premultiplied(r, g, b, self.color.a());
+                            *self.color = Color32::from_rgba_unmultiplied(r, g, b, self.color.a());
                             resp.mark_changed();
                         }
                     }
+                } else if text_resp.lost_focus() {
+                    hex_str = format!(
+                        "#{:02X}{:02X}{:02X}",
+                        self.color.r(),
+                        self.color.g(),
+                        self.color.b()
+                    );
                 }
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(hex_id, hex_str);
+                    d.insert_temp(last_color_id, *self.color);
+                });
                 resp
             })
             .inner
@@ -2530,7 +2668,9 @@ impl Widget for ImagePlaceholder {
         let p = current_palette(ui);
         let (rect, response) = ui.allocate_exact_size(self.size.max(Vec2::ZERO), Sense::hover());
         ui.painter().rect_filled(rect, 4, p.control_pressed);
-        let painter = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
+        let painter = ui
+            .painter()
+            .with_clip_rect(rect.shrink2(vec2(4.0, 2.0)).intersect(ui.clip_rect()));
         if let Some(icon) = self.icon {
             painter.text(
                 rect.center() - vec2(0.0, 10.0),
@@ -2582,7 +2722,10 @@ impl PlaybackStatus {
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
     pub const fn new(progress: f32) -> Self {
-        Self { progress, is_playing: false }
+        Self {
+            progress,
+            is_playing: false,
+        }
     }
 
     /// Sets whether active playback is ongoing.
@@ -2660,7 +2803,8 @@ mod tests {
         let ctx = egui::Context::default();
         let _ = ctx.run_ui(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                let dummy_response = ui.allocate_response(egui::vec2(100.0, 30.0), egui::Sense::click());
+                let dummy_response =
+                    ui.allocate_response(egui::vec2(100.0, 30.0), egui::Sense::click());
                 let dummy_rect = dummy_response.rect;
 
                 let storage_resp = StoragePickersResponse {
@@ -2673,7 +2817,10 @@ mod tests {
                 };
                 assert!(storage_resp.open_file_clicked);
                 assert_eq!(storage_resp.rect, dummy_rect);
-                assert_eq!(storage_resp.active_request.unwrap().kind, StoragePickerKind::OpenFile);
+                assert_eq!(
+                    storage_resp.active_request.unwrap().kind,
+                    StoragePickerKind::OpenFile
+                );
                 assert_eq!(storage_resp.selected_path.as_deref(), Some("C:\\file.txt"));
 
                 let notif_resp = AppNotificationResponse {
@@ -2758,5 +2905,21 @@ mod tests {
                 });
             });
         });
+    }
+
+    #[test]
+    fn color_picker_hex_preserves_alpha_and_handles_non_ascii_safely() {
+        let ctx = egui::Context::default();
+        crate::winui::theme::install_system_fonts(&ctx);
+        let mut color = Color32::from_rgba_unmultiplied(100, 150, 200, 128);
+        let _ = ctx.run_ui(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let resp = ui.add(ColorPicker::new(&mut color).alpha(true).show_hex(true));
+                let hex_id = resp.id.with("hex_edit");
+                ui.ctx().data_mut(|d| d.insert_temp(hex_id, "你".repeat(2)));
+                assert!(resp.rect.is_positive());
+            });
+        });
+        assert_eq!(color.a(), 128);
     }
 }

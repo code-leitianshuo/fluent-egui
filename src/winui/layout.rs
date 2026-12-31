@@ -1,6 +1,6 @@
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, InnerResponse, Layout, Margin, Pos2, Rect, Response,
-    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, Widget, pos2, vec2,
+    self, Align, Align2, Color32, CornerRadius, InnerResponse, Layout, Margin, Pos2, Rect,
+    Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, Widget, pos2, vec2,
 };
 
 use super::{FluentIcon, FluentTheme, icon_font_id, palette};
@@ -120,7 +120,11 @@ impl FluentBorder {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<R> {
         let p = current_palette(ui);
         let mut res = egui::Frame::new()
             .fill(self.fill.unwrap_or(p.control_bg))
@@ -258,7 +262,6 @@ impl GridPanel {
         self
     }
 
-
     /// Configures or reads the `striped` option.
     ///
     /// # Examples
@@ -280,7 +283,11 @@ impl GridPanel {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<R> {
         let mut res = egui::Grid::new(self.id)
             .num_columns(self.columns)
             .spacing(self.spacing)
@@ -563,8 +570,14 @@ impl RelativePanelUi<'_> {
         widget: W,
     ) -> Response {
         let size = size.max(Vec2::ZERO).min(self.rect.size().max(Vec2::ZERO));
-        let x = (target.rect.max.x + spacing).clamp(self.rect.min.x, (self.rect.max.x - size.x).max(self.rect.min.x));
-        let y = target.rect.min.y.clamp(self.rect.min.y, (self.rect.max.y - size.y).max(self.rect.min.y));
+        let x = (target.rect.max.x + spacing).clamp(
+            self.rect.min.x,
+            (self.rect.max.x - size.x).max(self.rect.min.x),
+        );
+        let y = target.rect.min.y.clamp(
+            self.rect.min.y,
+            (self.rect.max.y - size.y).max(self.rect.min.y),
+        );
         let rect = Rect::from_min_size(pos2(x, y), size);
         self.ui.put(rect, widget)
     }
@@ -585,8 +598,14 @@ impl RelativePanelUi<'_> {
         widget: W,
     ) -> Response {
         let size = size.max(Vec2::ZERO).min(self.rect.size().max(Vec2::ZERO));
-        let x = target.rect.min.x.clamp(self.rect.min.x, (self.rect.max.x - size.x).max(self.rect.min.x));
-        let y = (target.rect.max.y + spacing).clamp(self.rect.min.y, (self.rect.max.y - size.y).max(self.rect.min.y));
+        let x = target.rect.min.x.clamp(
+            self.rect.min.x,
+            (self.rect.max.x - size.x).max(self.rect.min.x),
+        );
+        let y = (target.rect.max.y + spacing).clamp(
+            self.rect.min.y,
+            (self.rect.max.y - size.y).max(self.rect.min.y),
+        );
         let rect = Rect::from_min_size(pos2(x, y), size);
         self.ui.put(rect, widget)
     }
@@ -607,8 +626,14 @@ impl RelativePanelUi<'_> {
         widget: W,
     ) -> Response {
         let size = size.max(Vec2::ZERO).min(self.rect.size().max(Vec2::ZERO));
-        let x = (target.rect.min.x - spacing - size.x).clamp(self.rect.min.x, (self.rect.max.x - size.x).max(self.rect.min.x));
-        let y = target.rect.min.y.clamp(self.rect.min.y, (self.rect.max.y - size.y).max(self.rect.min.y));
+        let x = (target.rect.min.x - spacing - size.x).clamp(
+            self.rect.min.x,
+            (self.rect.max.x - size.x).max(self.rect.min.x),
+        );
+        let y = target.rect.min.y.clamp(
+            self.rect.min.y,
+            (self.rect.max.y - size.y).max(self.rect.min.y),
+        );
         let rect = Rect::from_min_size(pos2(x, y), size);
         self.ui.put(rect, widget)
     }
@@ -629,40 +654,78 @@ impl RelativePanelUi<'_> {
         widget: W,
     ) -> Response {
         let size = size.max(Vec2::ZERO).min(self.rect.size().max(Vec2::ZERO));
-        let x = target.rect.min.x.clamp(self.rect.min.x, (self.rect.max.x - size.x).max(self.rect.min.x));
-        let y = (target.rect.min.y - spacing - size.y).clamp(self.rect.min.y, (self.rect.max.y - size.y).max(self.rect.min.y));
+        let x = target.rect.min.x.clamp(
+            self.rect.min.x,
+            (self.rect.max.x - size.x).max(self.rect.min.x),
+        );
+        let y = (target.rect.min.y - spacing - size.y).clamp(
+            self.rect.min.y,
+            (self.rect.max.y - size.y).max(self.rect.min.y),
+        );
         let rect = Rect::from_min_size(pos2(x, y), size);
         self.ui.put(rect, widget)
     }
 
     /// Positions a widget aligned with the left edge of the panel at the specified Y offset.
-    pub fn align_left_with_panel<W: Widget>(&mut self, y_offset: f32, size: Vec2, widget: W) -> Response {
+    pub fn align_left_with_panel<W: Widget>(
+        &mut self,
+        y_offset: f32,
+        size: Vec2,
+        widget: W,
+    ) -> Response {
         let size = size.max(Vec2::ZERO).min(self.rect.size().max(Vec2::ZERO));
-        let y = (self.rect.min.y + y_offset).clamp(self.rect.min.y, (self.rect.max.y - size.y).max(self.rect.min.y));
+        let y = (self.rect.min.y + y_offset).clamp(
+            self.rect.min.y,
+            (self.rect.max.y - size.y).max(self.rect.min.y),
+        );
         let rect = Rect::from_min_size(pos2(self.rect.min.x, y), size);
         self.ui.put(rect, widget)
     }
 
     /// Positions a widget aligned with the top edge of the panel at the specified X offset.
-    pub fn align_top_with_panel<W: Widget>(&mut self, x_offset: f32, size: Vec2, widget: W) -> Response {
+    pub fn align_top_with_panel<W: Widget>(
+        &mut self,
+        x_offset: f32,
+        size: Vec2,
+        widget: W,
+    ) -> Response {
         let size = size.max(Vec2::ZERO).min(self.rect.size().max(Vec2::ZERO));
-        let x = (self.rect.min.x + x_offset).clamp(self.rect.min.x, (self.rect.max.x - size.x).max(self.rect.min.x));
+        let x = (self.rect.min.x + x_offset).clamp(
+            self.rect.min.x,
+            (self.rect.max.x - size.x).max(self.rect.min.x),
+        );
         let rect = Rect::from_min_size(pos2(x, self.rect.min.y), size);
         self.ui.put(rect, widget)
     }
 
     /// Positions a widget aligned with the right edge of the panel at the specified Y offset.
-    pub fn align_right_with_panel<W: Widget>(&mut self, y_offset: f32, size: Vec2, widget: W) -> Response {
+    pub fn align_right_with_panel<W: Widget>(
+        &mut self,
+        y_offset: f32,
+        size: Vec2,
+        widget: W,
+    ) -> Response {
         let size = size.max(Vec2::ZERO).min(self.rect.size().max(Vec2::ZERO));
-        let y = (self.rect.min.y + y_offset).clamp(self.rect.min.y, (self.rect.max.y - size.y).max(self.rect.min.y));
+        let y = (self.rect.min.y + y_offset).clamp(
+            self.rect.min.y,
+            (self.rect.max.y - size.y).max(self.rect.min.y),
+        );
         let rect = Rect::from_min_size(pos2(self.rect.max.x - size.x, y), size);
         self.ui.put(rect, widget)
     }
 
     /// Positions a widget aligned with the bottom edge of the panel at the specified X offset.
-    pub fn align_bottom_with_panel<W: Widget>(&mut self, x_offset: f32, size: Vec2, widget: W) -> Response {
+    pub fn align_bottom_with_panel<W: Widget>(
+        &mut self,
+        x_offset: f32,
+        size: Vec2,
+        widget: W,
+    ) -> Response {
         let size = size.max(Vec2::ZERO).min(self.rect.size().max(Vec2::ZERO));
-        let x = (self.rect.min.x + x_offset).clamp(self.rect.min.x, (self.rect.max.x - size.x).max(self.rect.min.x));
+        let x = (self.rect.min.x + x_offset).clamp(
+            self.rect.min.x,
+            (self.rect.max.x - size.x).max(self.rect.min.x),
+        );
         let rect = Rect::from_min_size(pos2(x, self.rect.max.y - size.y), size);
         self.ui.put(rect, widget)
     }
@@ -753,7 +816,9 @@ impl VariableSizedWrapGrid {
         } else {
             1
         };
-        let grid_id = self.id_salt.unwrap_or_else(|| ui.next_auto_id().with("variable_wrap_grid"));
+        let grid_id = self
+            .id_salt
+            .unwrap_or_else(|| ui.next_auto_id().with("variable_wrap_grid"));
         egui::Grid::new(grid_id)
             .num_columns(columns)
             .spacing(self.spacing)
@@ -838,7 +903,7 @@ impl Viewbox {
     /// # Examples
     ///
     /// ```
-    /// let box_view = fluent_egui::winui::Viewbox::new(egui::vec2(200.0, 100.0)).aspect_ratio(1.0);
+    /// let box_view = fluent_egui::winui::Viewbox::new(eframe::egui::vec2(200.0, 100.0)).aspect_ratio(1.0);
     /// ```
     pub const fn aspect_ratio(mut self, ratio: f32) -> Self {
         self.aspect_ratio = Some(ratio);
@@ -865,12 +930,24 @@ impl Viewbox {
     /// let theme = fluent_egui::winui::FluentTheme::Light;
     /// assert!(matches!(theme, fluent_egui::winui::FluentTheme::Light));
     /// ```
-    pub fn show<R: 'static>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    pub fn show<R: 'static>(
+        self,
+        ui: &mut Ui,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<R> {
         let (rect, response) = ui.allocate_exact_size(self.size.max(Vec2::ZERO), Sense::hover());
         let ratio = self.aspect_ratio.unwrap_or_else(|| {
-            if rect.height() > 0.0 { rect.width() / rect.height() } else { 1.0 }
+            if rect.height() > 0.0 {
+                rect.width() / rect.height()
+            } else {
+                1.0
+            }
         });
-        let ratio = if ratio.is_finite() && ratio > 0.0 { ratio } else { 1.0 };
+        let ratio = if ratio.is_finite() && ratio > 0.0 {
+            ratio
+        } else {
+            1.0
+        };
         let w = rect.width();
         let h = rect.height();
 
@@ -905,7 +982,6 @@ impl Viewbox {
         InnerResponse { inner, response }
     }
 }
-
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 /// Available `ShapeKind` modes.
@@ -1002,8 +1078,13 @@ impl Widget for ShapeElement {
                     .rect(rect, 0, self.fill, self.stroke, StrokeKind::Inside);
             }
             ShapeKind::RoundedRectangle(radius) => {
-                ui.painter()
-                    .rect(rect, radius.max(0.0), self.fill, self.stroke, StrokeKind::Inside);
+                ui.painter().rect(
+                    rect,
+                    radius.max(0.0),
+                    self.fill,
+                    self.stroke,
+                    StrokeKind::Inside,
+                );
             }
             ShapeKind::Ellipse => {
                 let w = rect.width().max(0.0);
@@ -1022,7 +1103,8 @@ impl Widget for ShapeElement {
                             pos2(center.x + rx * angle.cos(), center.y + ry * angle.sin())
                         })
                         .collect();
-                    ui.painter().add(egui::Shape::convex_polygon(points, self.fill, self.stroke));
+                    ui.painter()
+                        .add(egui::Shape::convex_polygon(points, self.fill, self.stroke));
                 }
             }
         }
@@ -1284,10 +1366,10 @@ impl RadialGradientBrush {
     ///
     /// ```
     /// let brush = fluent_egui::winui::RadialGradientBrush::new(
-    ///     egui::vec2(100.0, 100.0),
-    ///     egui::Color32::WHITE,
-    ///     egui::Color32::BLACK,
-    /// ).center_offset(egui::vec2(10.0, -10.0));
+    ///     eframe::egui::vec2(100.0, 100.0),
+    ///     eframe::egui::Color32::WHITE,
+    ///     eframe::egui::Color32::BLACK,
+    /// ).center_offset(eframe::egui::vec2(10.0, -10.0));
     /// ```
     pub const fn center_offset(mut self, offset: Vec2) -> Self {
         self.center_offset = offset;
@@ -1380,8 +1462,8 @@ impl AcrylicBrush {
     /// # Examples
     ///
     /// ```
-    /// let brush = fluent_egui::winui::AcrylicBrush::new(egui::Color32::BLACK)
-    ///     .luminosity_tint(egui::Color32::from_white_alpha(30));
+    /// let brush = fluent_egui::winui::AcrylicBrush::new(eframe::egui::Color32::BLACK)
+    ///     .luminosity_tint(eframe::egui::Color32::from_white_alpha(30));
     /// ```
     pub const fn luminosity_tint(mut self, tint: Color32) -> Self {
         self.luminosity_tint = Some(tint);
@@ -1495,9 +1577,18 @@ mod tests {
         let _ = ctx.run_ui(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
                 // Test extreme rings
-                let _ = ui.add(RadialGradientBrush::new(vec2(100.0, 100.0), Color32::RED, Color32::BLUE).rings(0));
-                let _ = ui.add(RadialGradientBrush::new(vec2(100.0, 100.0), Color32::RED, Color32::BLUE).rings(1));
-                let _ = ui.add(RadialGradientBrush::new(vec2(100.0, 100.0), Color32::RED, Color32::BLUE).rings(usize::MAX));
+                let _ = ui.add(
+                    RadialGradientBrush::new(vec2(100.0, 100.0), Color32::RED, Color32::BLUE)
+                        .rings(0),
+                );
+                let _ = ui.add(
+                    RadialGradientBrush::new(vec2(100.0, 100.0), Color32::RED, Color32::BLUE)
+                        .rings(1),
+                );
+                let _ = ui.add(
+                    RadialGradientBrush::new(vec2(100.0, 100.0), Color32::RED, Color32::BLUE)
+                        .rings(usize::MAX),
+                );
 
                 // Test NaN opacity
                 let _ = AcrylicBrush::new(Color32::BLACK)

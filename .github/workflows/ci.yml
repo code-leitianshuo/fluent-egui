@@ -24,24 +24,51 @@ env:
 
 jobs:
   quality:
-    name: Format, lint, test, docs, and package
-    runs-on: windows-latest
+    name: Format, lint, test, docs, and package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+      - name: Install Linux window-system headers
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y
+          libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev
+          libwayland-dev libxkbcommon-dev
       - name: Check formatting
         run: cargo fmt --all -- --check
-      - name: Lint every feature and target
+      - name: Lint every feature and target (Windows)
+        if: runner.os == 'Windows'
         run: cargo clippy --all-features --all-targets -- -D warnings
-      - name: Run library, integration, and Gallery coverage tests
+      - name: Lint default features and targets (Linux)
+        if: runner.os == 'Linux'
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Run library, integration, and Gallery coverage tests (Windows)
+        if: runner.os == 'Windows'
         run: cargo test --all-features --all-targets
-      - name: Compile all public API examples
+      - name: Run library, integration, and Gallery coverage tests (Linux)
+        if: runner.os == 'Linux'
+        run: cargo test --all-targets
+      - name: Compile all public API examples (Windows)
+        if: runner.os == 'Windows'
         run: cargo test --doc --all-features -- --test-threads=4
-      - name: Build API documentation
+      - name: Compile all public API examples (Linux)
+        if: runner.os == 'Linux'
+        run: cargo test --doc -- --test-threads=4
+      - name: Build API documentation (Windows)
+        if: runner.os == 'Windows'
         run: cargo doc --all-features --no-deps
+      - name: Build API documentation (Linux)
+        if: runner.os == 'Linux'
+        run: cargo doc --no-deps
       - name: Verify crates.io package
+        if: runner.os == 'Windows'
         run: cargo package
 
   platform-checks:

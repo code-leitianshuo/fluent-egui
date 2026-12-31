@@ -148,10 +148,10 @@ pub(crate) fn bubble_changed_if_any<R: 'static>(response: &mut eframe::egui::Res
         if r.as_ref().is_some_and(|r| r.changed()) {
             response.mark_changed();
         }
-    } else if let Some((r1, r2)) = any.downcast_ref::<(eframe::egui::Response, eframe::egui::Response)>()
+    } else if let Some((r1, r2)) =
+        any.downcast_ref::<(eframe::egui::Response, eframe::egui::Response)>()
         && (r1.changed() || r2.changed())
     {
         response.mark_changed();
     }
 }
-

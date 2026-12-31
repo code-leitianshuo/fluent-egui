@@ -1,10 +1,10 @@
+use eframe::egui::{self, Rect, pos2, vec2};
 use fluent_egui::winui::{
     CalendarView, FluentCheckBox, FluentDate, FluentIconCatalog, FluentRadioButton, FluentSlider,
     FluentTheme, InfoBar, InfoBarKind, NumberBox, NumberBoxSpinButtonPlacement, PersonPicture,
     PipsPager, RatingControl, SplitButton, TeachingTip, ThemeConfig, ToggleSplitButton,
-    TriStateCheckBox, install, fluent_icon_catalog,
+    TriStateCheckBox, fluent_icon_catalog, install,
 };
-use eframe::egui::{self, Rect, pos2, vec2};
 
 fn test_context() -> egui::Context {
     let ctx = egui::Context::default();
@@ -23,7 +23,9 @@ fn test_number_box_spin_button_hidden() {
     let mut val = 42.0;
     let ctx = test_context();
     let _ = ctx.run_ui(Default::default(), |ui| {
-        ui.add(NumberBox::new(&mut val).spin_button_placement(NumberBoxSpinButtonPlacement::Hidden));
+        ui.add(
+            NumberBox::new(&mut val).spin_button_placement(NumberBoxSpinButtonPlacement::Hidden),
+        );
     });
     assert_eq!(val, 42.0);
 }
@@ -87,16 +89,13 @@ fn test_split_button_and_toggle_split_button() {
     let mut selected = true;
     let ctx = test_context();
     let _ = ctx.run_ui(Default::default(), |ui| {
-        let _ = SplitButton::new("Action")
-            .is_checked(true)
-            .show(ui, |ui| {
-                ui.label("Menu Item");
-            });
+        let _ = SplitButton::new("Action").is_checked(true).show(ui, |ui| {
+            ui.label("Menu Item");
+        });
 
-        let _ = ToggleSplitButton::new(&mut selected, "Toggle Action")
-            .show(ui, |ui| {
-                ui.label("Sub-item");
-            });
+        let _ = ToggleSplitButton::new(&mut selected, "Toggle Action").show(ui, |ui| {
+            ui.label("Sub-item");
+        });
     });
 }
 

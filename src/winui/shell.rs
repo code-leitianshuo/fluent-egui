@@ -2,9 +2,7 @@ use std::time::Duration;
 
 use eframe::{App, CreationContext, Frame, NativeOptions, Renderer, egui};
 
-use super::{
-    BackdropStatus, ThemeConfig, apply_theme, install, sync_window_backdrop,
-};
+use super::{BackdropStatus, ThemeConfig, apply_theme, install, sync_window_backdrop};
 
 /// Rendering backend used by the native eframe shell.
 ///
@@ -92,20 +90,25 @@ pub fn native_options_with_backend(
     title: impl Into<String>,
     backend: RenderBackend,
 ) -> NativeOptions {
+    // Only request a transparent framebuffer on platforms with native DWM backdrop support.
+    // On Linux/X11/Wayland/Xvfb and software OpenGL stacks, `transparent: true` combined with
+    // MSAA frequently fails context selection (`NoGlutinConfigs`) or leaves windows see-through.
+    let use_transparent = cfg!(windows);
+    let multisampling = if cfg!(windows) { 4 } else { 0 };
     NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title)
             .with_app_id("fluent-egui")
             .with_inner_size([1120.0, 760.0])
             .with_min_inner_size([480.0, 360.0])
-            .with_transparent(true)
+            .with_transparent(use_transparent)
             .with_decorations(true)
             .with_resizable(true)
             .with_minimize_button(true)
             .with_maximize_button(true),
         renderer: backend.renderer(),
         centered: true,
-        multisampling: 4,
+        multisampling,
         ..Default::default()
     }
 }
@@ -144,7 +147,10 @@ where
     A: App + 'static,
     F: FnOnce(&CreationContext<'_>) -> A + 'static,
 {
-    let options = native_options_with_backend(title, backend);
+    let mut options = native_options_with_backend(title, backend);
+    if matches!(config.backdrop, super::BackdropKind::None) {
+        options.viewport = options.viewport.with_transparent(false);
+    }
     run_with_options(title, config, options, creator)
 }
 
@@ -168,6 +174,8 @@ pub fn android_options(
     android_app: winit::platform::android::activity::AndroidApp,
 ) -> NativeOptions {
     let mut options = native_options(title);
+    options.viewport = options.viewport.with_transparent(false);
+    options.multisampling = 0;
     options.android_app = Some(android_app);
     options
 }
@@ -216,6 +224,10 @@ where
     run_with_options(title, config, options, creator)
 }
 
+fn backdrop_transparent_id() -> egui::Id {
+    egui::Id::new("fluent_egui_backdrop_transparent")
+}
+
 fn run_with_options<A, F>(
     title: &str,
     config: ThemeConfig,
@@ -226,24 +238,41 @@ where
     A: App + 'static,
     F: FnOnce(&CreationContext<'_>) -> A + 'static,
 {
+    let window_transparent = options.viewport.transparent.unwrap_or(false);
     let result = eframe::run_native(
         title,
         options,
         Box::new(move |cc| {
             install(&cc.egui_ctx, config);
-            if let Some(window) = cc.winit_window() {
-                let _ = sync_window_backdrop(window, config.theme, config.backdrop);
-            }
-            Ok(Box::new(FluentShell::new(creator(cc))))
+            let status = cc
+                .winit_window()
+                .map_or(BackdropStatus::Unsupported, |window| {
+                    sync_window_backdrop(window, config.theme, config.backdrop)
+                });
+            let active_transparent = window_transparent
+                && matches!(status, BackdropStatus::Applied)
+                && !matches!(config.backdrop, super::BackdropKind::None);
+            cc.egui_ctx
+                .data_mut(|d| d.insert_temp(backdrop_transparent_id(), active_transparent));
+            Ok(Box::new(FluentShell::new(creator(cc), active_transparent)))
         }),
     );
 
-    #[cfg(windows)]
     if let Err(ref err) = result {
         let err_str = err.to_string();
-        if err_str.contains("opengl 2.0+") || err_str.contains("PainterError") {
+        let err_lower = err_str.to_ascii_lowercase();
+        if err_lower.contains("opengl 2.0+")
+            || err_lower.contains("paintererror")
+            || err_lower.contains("noglutinconfigs")
+        {
+            #[cfg(windows)]
             eprintln!(
-                "\n[fluent-egui] 渲染引擎初始化失败: {}\n[fluent-egui] 诊断提示: 当前系统环境（如 Windows 7 / 虚拟机 / 基础显示适配器）缺少现代硬件 OpenGL 2.0+ 驱动。\n[fluent-egui] 解决方案: 可在可执行文件同级目录下放置 Mesa 3D 软件渲染加速器 (opengl32.dll 及 libgallium_wgl.dll) 以启用高性能多核 CPU 软件光栅化渲染。\n",
+                "\n[fluent-egui] 渲染引擎初始化失败: {}\n[fluent-egui] 诊断提示: 当前系统环境（如 Windows 7 / 虚拟机 / 基础显示适配器）缺少现代硬件 OpenGL 2.0+ 驱动或不支持透明/MSAA 缓冲。\n[fluent-egui] 解决方案: 可在可执行文件同级目录下放置 Mesa 3D 软件渲染加速器 (opengl32.dll 及 libgallium_wgl.dll)，或改用 WGPU 后端构建。\n",
+                err_str
+            );
+            #[cfg(not(windows))]
+            eprintln!(
+                "\n[fluent-egui] Renderer initialization failed: {}\n[fluent-egui] Hint: Ensure an X11/Wayland display and OpenGL 2.0+ driver (or Mesa llvmpipe) are available. For headless/software rendering try `LIBGL_ALWAYS_SOFTWARE=1`, or build with `--no-default-features --features wgpu,x11,wayland`.\n",
                 err_str
             );
         }
@@ -266,16 +295,22 @@ pub fn apply_runtime_theme(
     config: ThemeConfig,
 ) -> BackdropStatus {
     apply_theme(ctx, config);
-    frame
+    let status = frame
         .winit_window()
         .map_or(BackdropStatus::Unsupported, |window| {
             sync_window_backdrop(window, config.theme, config.backdrop)
-        })
+        });
+    let active_transparent = cfg!(windows)
+        && matches!(status, BackdropStatus::Applied)
+        && !matches!(config.backdrop, super::BackdropKind::None);
+    ctx.data_mut(|d| d.insert_temp(backdrop_transparent_id(), active_transparent));
+    status
 }
 
 struct FluentShell<A> {
     app: A,
     capture: Option<CaptureState>,
+    backdrop_transparent: bool,
 }
 
 #[cfg(any(debug_assertions, test))]
@@ -296,7 +331,7 @@ fn sanitize_screenshot_path(raw: &std::ffi::OsStr) -> Option<std::path::PathBuf>
 }
 
 impl<A> FluentShell<A> {
-    fn new(app: A) -> Self {
+    fn new(app: A, backdrop_transparent: bool) -> Self {
         #[cfg(debug_assertions)]
         let capture = std::env::var_os("WINUI_EGUI_SCREENSHOT")
             .and_then(|raw| sanitize_screenshot_path(&raw))
@@ -313,7 +348,11 @@ impl<A> FluentShell<A> {
         #[cfg(not(debug_assertions))]
         let capture = None;
 
-        Self { app, capture }
+        Self {
+            app,
+            capture,
+            backdrop_transparent,
+        }
     }
 }
 
@@ -365,6 +404,11 @@ impl<A: App> App for FluentShell<A> {
 
         self.app.ui(ui, frame);
 
+        self.backdrop_transparent = ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(backdrop_transparent_id()))
+            .unwrap_or(self.backdrop_transparent);
+
         if let Some(capture) = &mut self.capture {
             capture.frames = capture.frames.saturating_add(1);
             if capture.frames >= 2
@@ -400,8 +444,23 @@ impl<A: App> App for FluentShell<A> {
         self.app.auto_save_interval()
     }
 
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        [0.0, 0.0, 0.0, 0.0]
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if self.backdrop_transparent {
+            [0.0, 0.0, 0.0, 0.0]
+        } else {
+            let theme = if visuals.dark_mode {
+                super::FluentTheme::Dark
+            } else {
+                super::FluentTheme::Light
+            };
+            let bg = super::palette(theme).app_bg;
+            [
+                f32::from(bg.r()) / 255.0,
+                f32::from(bg.g()) / 255.0,
+                f32::from(bg.b()) / 255.0,
+                1.0,
+            ]
+        }
     }
 
     fn persist_egui_memory(&self) -> bool {
@@ -443,4 +502,3 @@ mod tests {
         assert_eq!(opts.viewport.min_inner_size, Some(egui::vec2(480.0, 360.0)));
     }
 }
-

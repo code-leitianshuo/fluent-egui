@@ -55,7 +55,9 @@ fn doc_code_blocks_have_balanced_fences() {
                     }
                 }
             } else if in_fence {
-                panic!("{file}:{fence_start_line} has an unclosed markdown code fence in doc block");
+                panic!(
+                    "{file}:{fence_start_line} has an unclosed markdown code fence in doc block"
+                );
             }
         }
         assert!(

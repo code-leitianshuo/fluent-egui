@@ -119,6 +119,11 @@ pub fn sync_window_backdrop(
     theme: FluentTheme,
     kind: BackdropKind,
 ) -> BackdropStatus {
+    window.set_theme(Some(if theme.is_dark() {
+        winit::window::Theme::Dark
+    } else {
+        winit::window::Theme::Light
+    }));
     platform::sync_window_backdrop(window, theme, kind)
 }
 
@@ -179,7 +184,8 @@ mod platform {
 
         let previous = BACKDROP_CACHE.with(|cache| cache.borrow().get(&raw_hwnd).copied());
         if let Some((prev_dark, prev_material, _)) = previous
-            && prev_dark == theme.is_dark() && prev_material == material_key
+            && prev_dark == theme.is_dark()
+            && prev_material == material_key
         {
             return BackdropStatus::Applied;
         }

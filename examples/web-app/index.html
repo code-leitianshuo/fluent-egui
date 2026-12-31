@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>fluent-egui Gallery</title>
     <style>
       html,
@@ -16,24 +16,52 @@
       body {
         overflow: hidden;
         background: #f3f3f3;
+        color: #1b1b1b;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #202020;
+          color: #ffffff;
+        }
       }
 
       canvas {
         display: block;
       }
+
+      #status {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
     <canvas id="fluent-egui"></canvas>
+    <div id="status">Loading fluent-egui Gallery…</div>
     <script type="module">
       import init, { start_gallery } from "./fluent_egui_demo.js";
 
       async function main() {
         await init();
         await start_gallery(document.getElementById("fluent-egui"));
+        document.getElementById("status")?.remove();
       }
 
-      main().catch(console.error);
+      main().catch((err) => {
+        console.error(err);
+        const status = document.getElementById("status");
+        if (status) {
+          status.textContent = "Failed to initialize WebGL 2 renderer: " + err;
+        }
+      });
     </script>
   </body>
 </html>
