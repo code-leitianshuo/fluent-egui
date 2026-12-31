@@ -9,6 +9,34 @@
 
 ## [未发布]
 
+## [0.1.2] - 2026-12-31
+
+### 新增
+
+- 新增 `FluentIconEntry::display_glyph(&self) -> char` 及 927 条跨平台图标码点映射表（`src/winui/icon_catalog_map.rs`），确保 Segoe Fluent/MDL2 图标在非 Windows 平台通过 `FluentSystemIcons-CrossPlatform.ttf` 显示准确字形。
+- 内置思源黑体 `NotoSansSC-Medium`（SIL Open Font License，`src/assets/NOTO_SANS_SC_OFL.txt`），同时注册为比例字体与等宽字体的中文回退字体。
+- 在 Gallery Demo（`examples/demo.rs`）中支持窄窗口（`< 720px`）自动将侧边栏收起为可切换抽屉菜单。
+- 扩展 GitHub Actions `quality` 任务矩阵，同时在 `windows-latest` 与 `ubuntu-latest` 上执行格式、clippy、单元/集成测试、doctest 与文档构建检查。
+- 新增回归单元测试，覆盖 `contrast_foreground`、非有限 `material_opacity`、跨平台图标目录映射、`ColorPicker` alpha/非 ASCII 安全性、`PipsPager` 512 项上限、`InfoBadge` CJK 宽度测量以及 `GalleryExample` 满宽行为。
+
+### 变更
+
+- 将 Crate 版本号升级至 `0.1.2`（Android Demo 同步升级至 `versionCode 3`、`versionName "0.1.2"`）。
+- `ThemeConfig::material_opacity` 在非 Windows 平台默认调整为 `1.0`（Windows 保持 `0.70`），并在未启用背景材质或非 Windows 非 Acrylic 模式下保持 `nav_bg` 不透明，消除浅色模式 `#DEDEDE` 发灰问题。
+- 在非 Windows 平台默认关闭窗口透明与 4x MSAA（避免 Linux X11/Xvfb/软件 GL 触发 `NoGlutinConfigs(BadConfig)` 崩溃），仅在原生背景实际生效时使用透明清屏色，否则使用不透明 `app_bg`。
+- 使用 `OnceLock` 缓存解压后的内嵌字体，并在 `sync_window_backdrop` 中跨平台同步窗口深浅主题。
+- 为 `FluentButton`、`DropDownButton`、`SplitButton`、`ToggleSwitch`、`SegmentedControl`、垂直 `FluentSlider`、`FlyoutButton`、`SettingsNavigationRow`、`SettingsChoiceRow`、`SettingsExpander`、`TriStateCheckBox`、`FluentCheckBox`、`FluentRadioButton`、`ProgressRing`、`InfoBar` 及 `navigation_*` 辅助函数补齐焦点指示环、禁用/按下态、省略号截断、宽度钳位与 `WidgetInfo` 无障碍信息。
+- 优化 `examples/web.rs`、`examples/android.rs` 与 `examples/web-app/index.html`：统一 Fluent 内容容器与垂直滚动，补充 `viewport-fit=cover`、深色模式样式与加载/错误状态提示。
+- 使用 `cargo fmt --all` 统一全库代码格式。
+
+### 修复
+
+- **跨平台编译与启动**：修复非 Windows 下 `FontTweak` 导入编译错误与 `clippy::unnecessary_literal_unwrap`；完善 Windows 7 CRT 静态链接、OpenGL 2.0+ / `NoGlutinConfigs` / `PainterError` 错误诊断与 Mesa/llvmpipe/`wgpu` 部署指引（含 PR #3）。
+- **图标与视觉**：修复非 Windows 下 `FluentIcon::ChevronLeft` 误指右箭头（`\u{F2AE}` → `\u{F2AA}`）；修复 `FluentIconCatalog` 码点错位、滚动条重叠与网格宽度对齐；为 `TabView` 选中标签增加边框与底部强调指示条；优化 egui 原生复选框内部对勾尺寸；对齐 `FluentTextEdit` 占位文本与边距并补充聚焦底线；在 `PersonPicture`、`InfoBadge`、`SwipeControl` 及 `on_accent` 上统一使用 `contrast_foreground`；`PullToRefresh` 改用 `FluentButton::icon`。
+- **组件缺陷**：修复 `ColorPicker` hex 输入状态丢失、非 ASCII UTF-8 切片 panic 与预乘 alpha 破坏问题；修复 `PipsPager` 超过 512 项时的循环越界；修复 `NumberBox` 增减按钮热区重叠；修复 `InfoBadge` 使用字符数估算导致的 CJK 截断；移除 `capability_surface` 和 `InfoBar` 的固定高度裁剪；修复 `setting_row` 硬编码 `width - 370.0` 裁剪与 `settings_footer` 重叠；修复 `TeachingTip` 与 `Toast` 小屏钳位问题并为 `TeachingTip` 增加底边自动上翻与 `Escape` 关闭；防护 `ProgressRing` 的 `NaN` 尺寸与进度；修复 `DemoApp::new` 在 Web/iOS 下跳过深色主题应用的问题。
+- **响应式布局与溢出**：移除 `GalleryPageHeader` 中 `DropDownButton` 固定宽度（消除 `"Documentati ⌄"` 截断）并支持换行；让 `GalleryExample` 撑满可用宽度并限制内部换行宽度；移除 `GalleryTopicCard` 与 `GalleryCatalogGrid` 内部抢占点击的 `IconButton` 并补齐悬浮态；首页 `Recently visited` 与 `Favorites` 改用响应式 `GalleryCatalogGrid` 并约束主 `ScrollArea` 内容最大宽度；修正 `GallerySettings` 中 `Manage samples` 按钮顺序并右对齐；让 `MenuBar`、`CommandBar` 与 `ColorGuidance` 选择栏自动换行；优化 `CornerRadiusTable`、`TypographyRamp`、`MediaPlayerElement`、`ContentDialog`、`AutoSuggestBox`、`RichEditBox`、`RichTextBlock`、`text_box`、`ValidatedPasswordBox`、`TemperatureConverterControl`、`NavigationView`、`ListBox`、`TitleBar` 与 Demo 工具栏的窄屏适配；消除 `NavigationGroup` 双重缩进并增加侧边栏滚动条右侧留白。
+- **文档与测试**：修复 `commands.rs`、`layout.rs`、`motion.rs`、`widgets.rs` 中全部 7 个失败的 doctest；修复 `tests/phase16_tests.rs` 既有的 `clippy::useless_vec`；按平台更新 `tests/phase11_tests.rs` 箭头字形断言。
+
 ## [0.1.1] - 2026-09-11
 
 ### 新增

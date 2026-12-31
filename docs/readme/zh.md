@@ -12,13 +12,13 @@
 
 ```toml
 [dependencies]
-fluent-egui = "0.1.1"
+fluent-egui = "0.1.2"
 ```
 
 如果目标系统支持 Windows Runtime 能力检测，可启用相应的可选功能：
 
 ```toml
-fluent-egui = { version = "0.1.1", features = ["windows-platform"] }
+fluent-egui = { version = "0.1.2", features = ["windows-platform"] }
 ```
 
 ## 快速开始
@@ -102,7 +102,7 @@ Cargo 功能：
 主题和控件模块均不依赖特定渲染器。自行提供 eframe 外壳的应用可以仅依赖不含后端的库接口：
 
 ```toml
-fluent-egui = { version = "0.1.1", default-features = false }
+fluent-egui = { version = "0.1.2", default-features = false }
 ```
 
 同时启用 `glow` 和 `wgpu` 时，`run_native` 仍会优先选择 Glow，以保证兼容性。可使用 `run_native_with_backend` 显式指定后端。
@@ -129,7 +129,7 @@ cargo run --release --example demo --no-default-features --features wgpu,x11,way
 
 ## 平台行为
 
-默认功能集不会启用 Windows Runtime 平台专用适配器。仅在系统支持时请求原生 DWM 材质；不可用时会回退为清晰可读的 Fluent 表面。Mica 和 Tabbed 材质要求较新的 Windows 版本；旧式 Aero 还依赖桌面合成与系统设置。
+默认功能集不会启用 Windows Runtime 平台专用适配器。仅在系统支持时请求原生 DWM 材质；不可用时会回退为清晰可读的 Fluent 表面。Mica 和 Tabbed 材质要求较新的 Windows 版本；旧式 Aero 还依赖桌面合成与系统设置。在非 Windows 平台上，`ThemeConfig::material_opacity` 默认设为 `1.0`，且默认关闭窗口透明与 4x MSAA（避免 Linux X11/Xvfb/软件 GL 触发 `NoGlutinConfigs(BadConfig)` 崩溃）；仅在原生背景实际生效时使用透明清屏色，否则使用不透明 Fluent 表面色。
 
 | 平台 | 构建配置 | 兼容范围 |
 |---|---|---|
@@ -137,10 +137,10 @@ cargo run --release --example demo --no-default-features --features wgpu,x11,way
 | Windows 7 | `RUSTFLAGS="-C target-feature=+crt-static" --no-default-features --features glow,win7` | 静态链接 CRT 杜绝缺失 VCRUNTIME140 崩溃；无 3D 驱动或虚拟机搭配 Mesa 3D 软件渲染 |
 | Web | `--target wasm32-unknown-unknown --no-default-features --features web` | 使用 WebGL 2 的 Glow，面向 Chromium 80+ |
 | Android 7+ | `--target aarch64-linux-android --no-default-features --features android-native-activity` | 宿主应用的 `minSdkVersion` 设为 24；最终链接需要 Android NDK |
-| Linux | `--no-default-features --features glow,x11,wayland,accesskit` | 当前 GNOME/KDE Wayland 与 X11 会话，以及 Budgie/XFCE/MATE X11 会话 |
+| Linux | `--no-default-features --features glow,x11,wayland,accesskit` | 当前 GNOME/KDE Wayland 与 X11 会话，以及 Budgie/XFCE/MATE X11 会话；支持软件 GL（`LIBGL_ALWAYS_SOFTWARE=1`） |
 | iOS 12+ | `--target aarch64-apple-ios --no-default-features --features ios` | 主题/控件可通过 WGPU/Metal 编译；应用生命周期及表面初始化由 iOS 宿主管理 |
 
-Windows Segoe 图标字体不可用时，会使用内置的跨平台 Fluent System Icons 字体。Windows 10/11 仍优先使用系统中的 Segoe UI、Microsoft YaHei、Segoe MDL2 Assets 和 Segoe Fluent Icons 字体，并在跨平台内置了思源黑体（Noto Sans SC，SIL OFL 许可证）确保统一清晰度。内置字体依据 Microsoft MIT 许可证分发，许可证见 `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt`。
+Windows Segoe 图标字体不可用时，会使用内置的跨平台 Fluent System Icons 字体，并通过 927 条码点映射表（`FluentIconEntry::display_glyph()`）保证 Segoe Fluent/MDL2 图标在非 Windows 平台上准确显示。Windows 10/11 仍优先使用系统中的 Segoe UI、Microsoft YaHei、Segoe MDL2 Assets 和 Segoe Fluent Icons 字体，并在跨平台内置了思源黑体 `NotoSansSC-Medium`（SIL Open Font License，`src/assets/NOTO_SANS_SC_OFL.txt`）作为比例与等宽字体的中文回退字体。内置图标字体依据 Microsoft MIT 许可证分发，许可证见 `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt`。
 
 Windows 7 不支持 Mica、WinUI Acrylic 或 Tabbed 背景。背景层会尝试使用经典 DWM/Aero 模糊，否则保留清晰可读的 Fluent 表面色。不要为 Windows 7 构件启用 `windows-platform`，因为这些可选 WinRT 适配器面向更新的 Windows API。针对虚拟机或 RDP 远程桌面环境，可在应用同级目录放置 Mesa 3D 运行时（`opengl32.dll` 与 `libgallium_wgl.dll`）以获得高性能 CPU 软件光栅化 OpenGL 4.5 支持。
 
@@ -174,7 +174,7 @@ cargo check --target wasm32-unknown-unknown --no-default-features --features web
 
 ## GitHub Actions
 
-`.github/workflows/ci.yml` 会为 push 和 Pull Request 执行代码质量及包检查。通过 **Actions -> CI and cross-platform demos -> Run workflow** 输入发布标签/名称，可手动构建 Windows、Windows 7 功能配置、Linux、WebAssembly、Android 和 iOS 的 Demo 构件。所有质量与平台任务成功后，工作流会创建或更新普通 GitHub Release，设置 `draft: false`、`prerelease: false` 和 `make_latest: true`，再将所有暂存的可执行构件上传至该 Release。
+`.github/workflows/ci.yml` 会为 push 和 Pull Request 同时在 `windows-latest` 和 `ubuntu-latest` 上执行代码质量检查（`fmt`、`clippy`、测试、doctest 与文档构建，并在 Windows 上执行 `cargo package`）。通过 **Actions -> CI and cross-platform demos -> Run workflow** 输入发布标签/名称，可手动构建 Windows、Windows 7 功能配置、Linux、WebAssembly、Android 和 iOS 的 Demo 构件。所有质量与平台任务成功后，工作流会创建或更新普通 GitHub Release，设置 `draft: false`、`prerelease: false` 和 `make_latest: true`，再将所有暂存的可执行构件上传至该 Release。
 
 Android 任务会在最小 NativeActivity 宿主中打包 Rust dev profile 的 `libandroid.so`，并发布 `fluent-egui-demo-android7-arm64.apk`。该 APK 使用调试密钥签名，可直接安装测试；优化后的 `fluent-egui-demo-android7-arm64-release.so` 会单独发布：
 

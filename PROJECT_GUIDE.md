@@ -35,14 +35,14 @@ Add the crate to your application:
 
 ```toml
 [dependencies]
-fluent-egui = "0.1.1"
+fluent-egui = "0.1.2"
 ```
 
 The default feature set uses Glow and enables both X11 and Wayland support:
 
 ```toml
 fluent-egui = {
-    version = "0.1.1",
+    version = "0.1.2",
     features = ["glow", "x11", "wayland", "accesskit"]
 }
 ```
@@ -50,7 +50,7 @@ fluent-egui = {
 Use the backend-independent theme and widget surface when your application owns the eframe shell:
 
 ```toml
-fluent-egui = { version = "0.1.1", default-features = false }
+fluent-egui = { version = "0.1.2", default-features = false }
 ```
 
 | Feature | Default | Purpose |
@@ -136,7 +136,7 @@ fn main() -> eframe::Result {
 
 | API | Call pattern | Result |
 |---|---|---|
-| `native_options(title)` | build default transparent options | `eframe::NativeOptions` |
+| `native_options(title)` | build platform-appropriate defaults (transparent & 4x MSAA on Windows; opaque & 0x MSAA elsewhere) | `eframe::NativeOptions` |
 | `native_options_with_backend(title, backend)` | choose Glow or WGPU | `eframe::NativeOptions` |
 | `run_native(title, config, creator)` | start with the default backend | `eframe::Result` |
 | `run_native_with_backend(...)` | start with `RenderBackend::Glow` or `Wgpu` | `eframe::Result` |
@@ -157,7 +157,7 @@ winui::run_native_with_backend(
 
 ### Theme configuration
 
-`FluentTheme` contains `Light` and `Dark`. `ThemeConfig` controls the theme, accent color, material opacity, and animations:
+`FluentTheme` contains `Light` and `Dark`. `ThemeConfig` controls the theme, accent color, material opacity, and animations (`ThemeConfig::new` defaults `material_opacity` to `0.70` on Windows and `1.0` on non-Windows platforms, and keeps `nav_bg` opaque when `backdrop` is `None` or non-Acrylic off Windows):
 
 ```rust
 let config = ThemeConfig::new(FluentTheme::Dark)
@@ -1114,15 +1114,15 @@ for icon in fluent_icon_catalog()
     .filter(|entry| entry.matches("wifi"))
 {
     ui.label(
-        egui::RichText::new(icon.glyph.to_string())
+        egui::RichText::new(icon.display_glyph().to_string())
             .font(icon_font_id(20.0)),
     );
 }
 ```
 
-Each `FluentIconEntry` exposes `name`, `code`, `tags`, `glyph`, and `is_segoe_fluent_only`, plus `matches`, `code_glyph`, and `text_glyph` helpers.
+Each `FluentIconEntry` exposes `name`, `code`, `tags`, `glyph`, and `is_segoe_fluent_only`, plus `matches`, `display_glyph`, `code_glyph`, and `text_glyph` helpers. On non-Windows hosts, `display_glyph()` applies a 927-entry remapping table from Segoe Fluent/MDL2 codepoints to matching glyphs in `FluentSystemIcons-CrossPlatform.ttf`.
 
-Windows 10/11 prefer installed Segoe UI, Microsoft YaHei, Segoe MDL2 Assets, and Segoe Fluent Icons fonts. Other targets use the embedded cross-platform Fluent System Icons font.
+Windows 10/11 prefer installed Segoe UI, Microsoft YaHei, Segoe MDL2 Assets, and Segoe Fluent Icons fonts. Other targets use the embedded cross-platform Fluent System Icons font and embedded `NotoSansSC-Medium` (SIL OFL) fallback font for both proportional and monospace text.
 
 ## Platform surfaces and requests
 
@@ -1238,7 +1238,7 @@ Enable NativeActivity:
 
 ```toml
 fluent-egui = {
-    version = "0.1.1",
+    version = "0.1.2",
     default-features = false,
     features = ["android-native-activity"]
 }
@@ -1273,7 +1273,7 @@ cargo run --release --example demo \
   --features glow,x11,wayland,accesskit
 ```
 
-This configuration targets current GNOME and KDE X11/Wayland sessions and common Budgie, XFCE, and MATE X11 sessions. The target still needs suitable graphics drivers and window-system runtime libraries.
+This configuration targets current GNOME and KDE X11/Wayland sessions and common Budgie, XFCE, and MATE X11 sessions. The target still needs suitable graphics drivers and window-system runtime libraries. In headless, VM, or Xvfb software-rendering environments, set `LIBGL_ALWAYS_SOFTWARE=1` to use Mesa software rasterization, or enable the `wgpu` feature to test an alternate backend.
 
 ### Windows 7
 
@@ -1309,7 +1309,7 @@ Run the complete Gallery locally:
 cargo run --release --example demo
 ```
 
-The manually triggered `CI and cross-platform demos` workflow publishes a stable GitHub Release after all quality and platform jobs succeed.
+The `quality` job in the `CI and cross-platform demos` workflow runs formatting, Clippy, tests, doctests, and rustdoc on both `windows-latest` and `ubuntu-latest` (plus `cargo package` on Windows). Manually triggering the workflow publishes a stable GitHub Release after all quality and platform jobs succeed.
 
 | Asset | Purpose |
 |---|---|
@@ -1330,7 +1330,7 @@ System backdrops depend on the Windows version, transparency settings, DWM compo
 
 ### Text or icons differ outside Windows
 
-Windows prefers installed Segoe fonts. Other targets use embedded Fluent System Icons and egui's text fallback fonts. Icon meaning is preserved, but outlines and font metrics can differ slightly.
+Windows prefers installed Segoe fonts. Other targets use embedded Fluent System Icons (with the 927-entry `display_glyph()` cross-platform codepoint mapping table) and the embedded `NotoSansSC-Medium` (SIL OFL) fallback font for both proportional and monospace text. Icon meaning is preserved, but outlines and font metrics can differ slightly.
 
 ### Mixing fluent-egui and native egui widgets
 
@@ -1373,6 +1373,6 @@ Every public item has rustdoc documentation and a `# Examples` section. Use docs
 
 ## License
 
-`fluent-egui` is licensed under the MIT License. The embedded Microsoft Fluent System Icons font is distributed under its included MIT license at `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt`.
+`fluent-egui` is dual-licensed under `MIT OR Apache-2.0` (see `LICENSE-MIT` and `LICENSE-APACHE`). The embedded Microsoft Fluent System Icons font is distributed under its MIT license at `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt`, and the embedded `NotoSansSC-Medium` font is distributed under the SIL Open Font License at `src/assets/NOTO_SANS_SC_OFL.txt`.
 
 WinUI, Fluent, Windows, and related names belong to their respective owners. This project is not an official Microsoft product.

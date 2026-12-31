@@ -8,12 +8,12 @@ on:
       release_tag:
         description: Release tag to create or update
         required: true
-        default: v0.1.0
+        default: v0.1.2
         type: string
       release_name:
         description: Public release title
         required: true
-        default: fluent-egui v0.1.0
+        default: fluent-egui v0.1.2
         type: string
 
 permissions:

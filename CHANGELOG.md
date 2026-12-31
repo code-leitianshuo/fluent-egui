@@ -9,6 +9,34 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [released]
 
+## [0.1.2] - 2026-12-31
+
+### Added
+
+- Added `FluentIconEntry::display_glyph(&self) -> char` with a 927-entry cross-platform mapping (`src/winui/icon_catalog_map.rs`) so Segoe Fluent/MDL2 codepoints display accurate icons on non-Windows platforms via `FluentSystemIcons-CrossPlatform.ttf`.
+- Embedded `NotoSansSC-Medium` (SIL Open Font License, `src/assets/NOTO_SANS_SC_OFL.txt`) and registered it as a fallback for both proportional and monospace font families.
+- Added responsive narrow-window sidebar drawer toggling (`< 720px`) in the Gallery demo (`examples/demo.rs`).
+- Expanded GitHub Actions `quality` job to run formatting, clippy, unit/integration tests, doctests, and API docs on both `ubuntu-latest` and `windows-latest`.
+- Added regression unit tests covering `contrast_foreground`, non-finite `material_opacity`, cross-platform icon catalog remapping, `ColorPicker` alpha/non-ASCII safety, `PipsPager` capping, `InfoBadge` CJK sizing, and full-width `GalleryExample`.
+
+### Changed
+
+- Bumped crate version to `0.1.2` (and Android demo `versionCode` to `3`, `versionName` to `0.1.2`).
+- Defaulted `ThemeConfig::material_opacity` to `1.0` on non-Windows targets (keeping `0.70` on Windows), keeping `nav_bg` opaque when backdrops are disabled or non-Acrylic outside Windows to eliminate murky `#DEDEDE` light-mode compositing.
+- Disabled window transparency and 4x MSAA by default on non-Windows targets (preventing `NoGlutinConfigs(BadConfig)` crashes on Linux X11/Xvfb/software GL) and used opaque `app_bg` clear colors whenever a native backdrop is not active.
+- Cached decompressed embedded fonts via `OnceLock` and synced window light/dark theme cross-platform inside `sync_window_backdrop`.
+- Improved keyboard focus rings, disabled/pressed visuals, ellipsis truncation, and `WidgetInfo` accessibility metadata across `FluentButton`, `DropDownButton`, `SplitButton`, `ToggleSwitch`, `SegmentedControl`, `FluentSlider` (vertical), `FlyoutButton`, `SettingsNavigationRow`, `SettingsChoiceRow`, `SettingsExpander`, `TriStateCheckBox`, `FluentCheckBox`, `FluentRadioButton`, `ProgressRing`, `InfoBar`, and `navigation_*` helpers.
+- Updated `web.rs`, `android.rs`, and `examples/web-app/index.html` with Fluent content framing, vertical scrolling, `viewport-fit=cover`, dark-scheme styling, and loading/error status fallback.
+- Formatted the entire codebase with `cargo fmt --all`.
+
+### Fixed
+
+- **Cross-platform compilation & launch**: Fixed non-Windows `FontTweak` import compile break and clippy error (`clippy::unnecessary_literal_unwrap`); improved Windows 7 CRT static linking, OpenGL 2.0+ / `NoGlutinConfigs` / `PainterError` diagnostics, and Mesa/llvmpipe/`wgpu` guidance (including PR #3).
+- **Icons & visuals**: Fixed non-Windows `FluentIcon::ChevronLeft` pointing right (`\u{F2AE}` → `\u{F2AA}`); fixed `FluentIconCatalog` mis-mapped Segoe glyphs, scrollbar overlap, and grid width alignment; added selected-tab border and accent indicator to `TabView`; refined egui checkbox inner checkmark sizing; aligned `FluentTextEdit` hint text with margin and added focus underline; used `contrast_foreground` in `PersonPicture`, `InfoBadge`, `SwipeControl`, and `on_accent`; switched `PullToRefresh` to `FluentButton::icon`.
+- **Widget bugs**: Fixed `ColorPicker` hex input state persistence, non-ASCII UTF-8 slicing panic, and unmultiplied alpha handling; fixed `PipsPager` loop overflow past 512 items; fixed `NumberBox` overlapping spin-button hitboxes; fixed `InfoBadge` CJK width estimation via galley measurement; removed fixed-height clipping in `capability_surface` and `InfoBar`; fixed `setting_row` hardcoded `width - 370.0` clip box and `settings_footer` overlap; guarded `TeachingTip` and `Toast` tiny-screen clamps and added `TeachingTip` bottom-edge flipping and `Escape` dismissal; guarded `ProgressRing` against `NaN` size/progress; fixed `DemoApp::new` dark-theme gating on Web/iOS.
+- **Responsive layout & overflow**: Removed fixed `DropDownButton` widths in `GalleryPageHeader` (eliminating `"Documentati ⌄"` clipping) and enabled wrapping; made `GalleryExample` span full width and constrain inner wrap width; fixed click-stealing `IconButton` inside `GalleryTopicCard` and `GalleryCatalogGrid`; switched Home `Recently visited` and `Favorites` to responsive `GalleryCatalogGrid` and constrained main `ScrollArea` content width; fixed `Manage samples` button ordering in `GallerySettings`; wrapped `MenuBar`, `CommandBar`, and `ColorGuidance` selector; made `CornerRadiusTable`, `TypographyRamp`, `MediaPlayerElement`, `ContentDialog`, `AutoSuggestBox`, `RichEditBox`, `RichTextBlock`, `text_box`, `ValidatedPasswordBox`, `TemperatureConverterControl`, `NavigationView`, `ListBox`, `TitleBar`, and `demo.rs` toolbar responsive; fixed `NavigationGroup` double indentation and added sidebar scrollbar right padding.
+- **Documentation & tests**: Fixed all 7 failing doctests (`commands.rs`, `layout.rs`, `motion.rs`, `widgets.rs`), fixed `clippy::useless_vec` in `tests/phase16_tests.rs`, and updated `phase11_tests.rs` chevron assertions per platform.
+
 ## [0.1.1] - 2026-09-11
 
 ### Added

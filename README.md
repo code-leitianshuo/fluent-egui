@@ -16,14 +16,14 @@ For complete instructions on installation, controls, themes, cross-platform laun
 
 ```toml
 [dependencies]
-fluent-egui = "0.1.1"
+fluent-egui = "0.1.2"
 ```
 
 Enable optional Windows Runtime capability detection when the target systems
 support it:
 
 ```toml
-fluent-egui = { version = "0.1.1", features = ["windows-platform"] }
+fluent-egui = { version = "0.1.2", features = ["windows-platform"] }
 ```
 
 ## Quick start
@@ -111,7 +111,7 @@ The theme and widget modules do not require either renderer. Applications that
 provide their own eframe shell can depend on the backend-free library surface:
 
 ```toml
-fluent-egui = { version = "0.1.1", default-features = false }
+fluent-egui = { version = "0.1.2", default-features = false }
 ```
 
 When both `glow` and `wgpu` are enabled, `run_native` continues to select Glow
@@ -143,7 +143,10 @@ The default feature set keeps platform-specific Windows Runtime adapters
 disabled. Native DWM materials are requested only where supported and fall back
 to readable Fluent surfaces when unavailable. Mica and Tabbed materials require
 modern Windows versions; legacy Aero also depends on desktop composition and
-system settings.
+system settings. On non-Windows targets, `ThemeConfig::material_opacity`
+defaults to `1.0`, window transparency and 4x MSAA default to disabled (avoiding
+`NoGlutinConfigs(BadConfig)` crashes on Linux X11/Xvfb and software GL), and
+surfaces render with opaque Fluent colors whenever a native backdrop is inactive.
 
 | Platform | Build configuration | Compatibility boundary |
 |---|---|---|
@@ -151,14 +154,18 @@ system settings.
 | Windows 7 | `RUSTFLAGS="-C target-feature=+crt-static" --no-default-features --features glow,win7` | Statically link CRT to prevent missing VCRUNTIME140 crashes; pair with Mesa 3D software rasterizer in VM/legacy GPU environments |
 | Web | `--target wasm32-unknown-unknown --no-default-features --features web` | Glow with WebGL 2, intended for Chromium 80+ |
 | Android 7+ | `--target aarch64-linux-android --no-default-features --features android-native-activity` | Set the host application's `minSdkVersion` to 24; final linking requires the Android NDK |
-| Linux | `--no-default-features --features glow,x11,wayland,accesskit` | Current GNOME/KDE Wayland and X11 sessions, plus Budgie/XFCE/MATE X11 sessions |
+| Linux | `--no-default-features --features glow,x11,wayland,accesskit` | Current GNOME/KDE Wayland and X11 sessions, plus Budgie/XFCE/MATE X11 sessions; supports software GL (`LIBGL_ALWAYS_SOFTWARE=1`) |
 | iOS 12+ | `--target aarch64-apple-ios --no-default-features --features ios` | Theme/widgets compile with WGPU/Metal; the iOS host owns application lifecycle and surface setup |
 
 The embedded cross-platform Fluent System Icons font is used when Windows
-Segoe icon fonts are unavailable. Windows 10/11 continue to prefer the system
+Segoe icon fonts are unavailable, with a 927-entry catalog remapping table
+(`FluentIconEntry::display_glyph()`) ensuring accurate icons for Segoe
+Fluent/MDL2 entries. `NotoSansSC-Medium` (SIL Open Font License,
+`src/assets/NOTO_SANS_SC_OFL.txt`) is embedded as a CJK fallback for both
+proportional and monospace text. Windows 10/11 continue to prefer the system
 Segoe UI, Microsoft YaHei, Segoe MDL2 Assets and Segoe Fluent Icons fonts, so
-their existing text metrics and glyph choices are unchanged. The embedded font
-is distributed under Microsoft's MIT license in
+their existing text metrics and glyph choices are unchanged. The embedded icon
+font is distributed under Microsoft's MIT license in
 `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt`.
 
 Windows 7 does not implement Mica, WinUI Acrylic or Tabbed backdrops. The
@@ -212,8 +219,9 @@ builds.
 
 ## GitHub Actions
 
-`.github/workflows/ci.yml` runs code-quality and package checks for pushes and
-pull requests. Use **Actions -> CI and cross-platform demos -> Run workflow**
+`.github/workflows/ci.yml` runs code-quality checks (`fmt`, `clippy`, tests,
+doctests, and docs) on both `windows-latest` and `ubuntu-latest` for pushes and
+pull requests (plus `cargo package` on Windows). Use **Actions -> CI and cross-platform demos -> Run workflow**
 to enter a release tag/name and manually build Demo artifacts for Windows, the
 Windows 7 feature profile, Linux, WebAssembly, Android and iOS. After every
 quality and platform job succeeds, the workflow creates or updates a normal

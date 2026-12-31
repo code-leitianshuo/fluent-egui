@@ -35,14 +35,14 @@
 
 ```toml
 [dependencies]
-fluent-egui = "0.1.1"
+fluent-egui = "0.1.2"
 ```
 
 默认功能集使用 Glow，同时启用 X11 和 Wayland 支持：
 
 ```toml
 fluent-egui = {
-    version = "0.1.1",
+    version = "0.1.2",
     features = ["glow", "x11", "wayland", "accesskit"]
 }
 ```
@@ -50,7 +50,7 @@ fluent-egui = {
 如果应用自行管理 eframe 外壳，可使用不依赖后端的主题和控件接口：
 
 ```toml
-fluent-egui = { version = "0.1.1", default-features = false }
+fluent-egui = { version = "0.1.2", default-features = false }
 ```
 
 | 功能 | 默认启用 | 用途 |
@@ -136,7 +136,7 @@ fn main() -> eframe::Result {
 
 | API | 调用方式 | 返回值 |
 |---|---|---|
-| `native_options(title)` | 创建默认透明窗口选项 | `eframe::NativeOptions` |
+| `native_options(title)` | 按平台创建默认窗口选项（Windows 为透明与 4x MSAA；非 Windows 为不透明与 0x MSAA） | `eframe::NativeOptions` |
 | `native_options_with_backend(title, backend)` | 选择 Glow 或 WGPU | `eframe::NativeOptions` |
 | `run_native(title, config, creator)` | 使用默认后端启动 | `eframe::Result` |
 | `run_native_with_backend(...)` | 使用 `RenderBackend::Glow` 或 `Wgpu` 启动 | `eframe::Result` |
@@ -157,7 +157,7 @@ winui::run_native_with_backend(
 
 ### 主题配置
 
-`FluentTheme` 包含 `Light` 和 `Dark`。`ThemeConfig` 用于控制主题、强调色、材质不透明度和动画：
+`FluentTheme` 包含 `Light` 和 `Dark`。`ThemeConfig` 用于控制主题、强调色、材质不透明度和动画（`ThemeConfig::new` 在 Windows 上默认 `material_opacity` 为 `0.70`，非 Windows 平台上为 `1.0`；当背景为 `None` 或在非 Windows 平台上使用非 Acrylic 背景时，`nav_bg` 保持不透明）：
 
 ```rust
 let config = ThemeConfig::new(FluentTheme::Dark)
@@ -499,9 +499,9 @@ ui.add(TimePicker::new(&mut time).minute_increment(5)
 
 ## 图标
 
-常用的强类型图标使用 `FluentIcon`，完整的内置目录可通过 `fluent_icon_catalog()` 搜索。每个 `FluentIconEntry` 提供 `name`、`code`、`tags`、`glyph` 和 `is_segoe_fluent_only` 字段，以及 `matches`、`code_glyph` 和 `text_glyph` 辅助方法。
+常用的强类型图标使用 `FluentIcon`，完整的内置目录可通过 `fluent_icon_catalog()` 搜索。每个 `FluentIconEntry` 提供 `name`、`code`、`tags`、`glyph` 和 `is_segoe_fluent_only` 字段，以及 `matches`、`display_glyph`、`code_glyph` 和 `text_glyph` 辅助方法。在非 Windows 主机上，`display_glyph()` 会通过 927 条映射表将 Segoe Fluent/MDL2 码点转换为 `FluentSystemIcons-CrossPlatform.ttf` 中的对应字形。
 
-Windows 10/11 优先使用已安装的 Segoe UI、Microsoft YaHei、Segoe MDL2 Assets 和 Segoe Fluent Icons 字体；其他平台使用内置的跨平台 Fluent System Icons 字体。
+Windows 10/11 优先使用已安装的 Segoe UI、Microsoft YaHei、Segoe MDL2 Assets 和 Segoe Fluent Icons 字体；其他平台使用内置的跨平台 Fluent System Icons 字体，并为比例字体和等宽字体均嵌入 `NotoSansSC-Medium`（SIL OFL）作为中文回退字体。
 
 ## 平台界面与请求
 
@@ -574,7 +574,7 @@ cargo run --release --example demo \
   --features glow,x11,wayland,accesskit
 ```
 
-该配置面向当前 GNOME 和 KDE 的 X11/Wayland 会话，以及常见的 Budgie、XFCE 和 MATE X11 会话。目标系统仍需合适的图形驱动和窗口系统运行库。
+该配置面向当前 GNOME 和 KDE 的 X11/Wayland 会话，以及常见的 Budgie、XFCE 和 MATE X11 会话。目标系统仍需合适的图形驱动和窗口系统运行库。在无 GPU、虚拟机或 Xvfb 等软件渲染环境下，可设置 `LIBGL_ALWAYS_SOFTWARE=1` 使用 Mesa 软件光栅化，或启用 `wgpu` 特性切换后端进行排查。
 
 ### Windows 7
 
@@ -610,7 +610,7 @@ cargo check \
 cargo run --release --example demo
 ```
 
-手动触发 `CI and cross-platform demos` 工作流后，所有质量和平台任务成功时会发布稳定 GitHub Release。
+`CI and cross-platform demos` 工作流的 `quality` 任务同时在 `windows-latest` 和 `ubuntu-latest` 上执行格式检查、Clippy、测试、doctest 和文档构建（并在 Windows 上运行 `cargo package`）；手动触发该工作流后，所有质量和平台任务成功时会发布稳定 GitHub Release。
 
 | 构件 | 用途 |
 |---|---|
@@ -631,7 +631,7 @@ cargo run --release --example demo
 
 ### Windows 之外的平台中文字或图标不同
 
-Windows 优先使用已安装的 Segoe 字体。其他平台使用内置 Fluent System Icons 和 egui 的后备文本字体。图标含义保持不变，但轮廓和字体度量可能略有差异。
+Windows 优先使用已安装的 Segoe 字体。其他平台使用内置的 Fluent System Icons（配合 927 条 `display_glyph()` 跨平台码点映射表）以及内置的 `NotoSansSC-Medium`（SIL OFL）中文回退字体（同时覆盖比例字体和等宽字体）。图标含义保持不变，但轮廓和字体度量可能略有差异。
 
 ### 混用 fluent-egui 与 egui 原生控件
 
@@ -674,6 +674,6 @@ GitHub runner 会生成临时调试签名密钥。签名不一致时，请先卸
 
 ## 许可证
 
-`fluent-egui` 采用 MIT 许可证。内置的 Microsoft Fluent System Icons 字体依据 `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt` 中附带的 MIT 许可证分发。
+`fluent-egui` 采用 `MIT OR Apache-2.0` 双重许可证分发（详见 `LICENSE-MIT` 与 `LICENSE-APACHE`）。内置的 Microsoft Fluent System Icons 字体依据 `src/assets/FLUENT_SYSTEM_ICONS_LICENSE.txt` 中的 MIT 许可证分发，内置的 `NotoSansSC-Medium` 字体依据 `src/assets/NOTO_SANS_SC_OFL.txt` 中的 SIL Open Font License 分发。
 
 WinUI、Fluent、Windows 及相关名称归各自所有者所有。本项目不是 Microsoft 官方产品。
